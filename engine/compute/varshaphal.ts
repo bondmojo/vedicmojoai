@@ -71,6 +71,8 @@ import {
   getSignName,
 } from './planets'
 import { computeFullChart } from './index'
+import { assertFeatureSupported } from './astronomy'
+import { resolveCalculationSettings } from './profiles'
 import { birthInputToUtcDate } from './time'
 import { computeVimshottari } from '../computeVimshottari'
 import { computeMuddaDasha, sliceNatalVimshottari } from './varshaphalDashas'
@@ -422,6 +424,14 @@ export interface VarshaphalInput extends BirthInput {
  */
 export function computeVarshaphal(input: VarshaphalInput): VarshaphalResult {
   const { varshaYear, ...birth } = input
+
+  // Engine-level guard: Varshaphal's 365.25636-day seed and Swiss solar return
+  // are Drik rules. A model without the capability never reaches them
+  // (requirements 4.5); the route also checks before calling.
+  assertFeatureSupported(
+    resolveCalculationSettings({ calculationProfile: birth.calculationProfile, sunriseMode: birth.sunriseMode }).settings,
+    'varshaphal'
+  )
 
   // ── Natal reference points (cheap — no full natal chart needed) ──
   const natalJulianDay = birthInputToJulianDay(birth)

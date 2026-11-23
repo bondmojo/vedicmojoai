@@ -35,6 +35,13 @@ Claude Desktop ──stdio──▶ this server ──HTTP──▶ Next.js app 
 - **Prompts** — `analyze_career` / `_health` / `_wealth` / `_marriage` /
   `_property` / `_cashflow`, `duration_timeline`, `analyze_full_chart`
 
+**Calculation systems.** Birth-data tools accept `calculationProfile`
+(`drik_lahiri_v1` default, or `surya_siddhanta_makaranda_v1`). When the chosen
+system does not support a feature (SSS: Chara Dasha, Varshaphal, Gochar range,
+timeline), the tool returns a structured result
+`{ "unsupported": true, "code": "PROFILE_…", "feature": "…" }` instead of an
+error, and never a Drik value. See `docs/computation_sss_makaranda.md`.
+
 ## How the analysis loop works (no API cost)
 
 A **Prompt** is the *recipe* — it embeds the domain rubric and tells Claude which

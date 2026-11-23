@@ -20,10 +20,18 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { assertFeatureSupported } from '@/engine/compute/astronomy'
+import { calculationErrorResponse } from '@/lib/calculation-errors'
+import {
+  CalculationProfilePersistenceUnavailableError,
+  hasLegacyPersistedIdentity,
+} from '@/engine/compute/profiles'
+import { resolveStoredChartSettings } from '@/lib/chart-settings'
 import { z } from 'zod'
 import { waitUntil } from '@vercel/functions'
 import { prisma } from '@/lib/db'
-import { computeVimshottari } from '@/engine/computeVimshottari'
+import { calendarSeedForBirthInput, computeVimshottariForSettings } from '@/engine/compute/vimshottariCalendar'
+import type { BirthInput } from '@/engine/compute/types'
 import { runPreAnalysis } from '@/engine/pre_analysis'
 import { buildChartSummary } from '@/engine/chartSummary'
 import { resolvePlan } from '@/engine/planner'
@@ -105,6 +113,25 @@ export async function POST(
     return NextResponse.json({ error: 'Chart not found' }, { status: 404 })
   }
 
+  // The Vimshottari rebuild below uses the chart's own settings. Checked
+  // before any record is written: a model without this year basis (or without
+  // validated AD/PD) gets a typed 422, never a YEAR_DAYS tree
+  // (requirements 1.10, 3.6). Settings without a defined persisted identity
+  // also stop here: the legacy Chart record and Wave-1 cache below are not
+  // settings-safe until Task 6 (requirements 6.3).
+  try {
+    const { preset, settings } = resolveStoredChartSettings(unifiedChart)
+    if (!hasLegacyPersistedIdentity(settings)) {
+      throw new CalculationProfilePersistenceUnavailableError(preset?.id ?? null)
+    }
+    assertFeatureSupported(settings, 'vimshottari')
+    assertFeatureSupported(settings, 'vimshottari_subperiods')
+  } catch (error) {
+    const calculationResponse = calculationErrorResponse(error)
+    if (calculationResponse) return calculationResponse
+    throw error
+  }
+
   // ─── Build ChartInputV1 for the pipeline ────────────────────────
 
   let chartInput: ChartInputV1 | null
@@ -180,8 +207,16 @@ export async function POST(
 
   // ─── Compute dasha tree and pre-analysis ────────────────────────
 
+  // Settings-driven rebuild: Drik keeps YEAR_DAYS from the stored Moon; a
+  // calendar year basis rebinds the model to the stored birth input and uses
+  // its own Moon (the stored Moon is rounded to 0.0001°).
   const moonLongitude = Number(unifiedChart.moonLongitude)
-  const dashaTree = computeVimshottari(moonLongitude, unifiedChart.birthDatetime)
+  const dashaTree = computeVimshottariForSettings({
+    settings: resolveStoredChartSettings(unifiedChart).settings,
+    moonLongitude,
+    birthDate: unifiedChart.birthDatetime,
+    calendarSeed: () => calendarSeedForBirthInput(unifiedChart.birthInput as unknown as BirthInput),
+  })
   const alerts = runPreAnalysis(chartInput)
   const chartSummary = buildChartSummary(chartInput, alerts, dashaTree)
 

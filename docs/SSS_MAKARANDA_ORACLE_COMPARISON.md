@@ -1,6 +1,11 @@
 # SSS/Makaranda PVR/JHora Oracle Comparison
 
-**Status:** Comparison harness implemented; production astronomy unavailable  
+> **Updated 2026-11-22.** The SSS formulas are now available in
+> [`jhora-8.0-sss-formula-memo-2026-11-22.md`](reference/surya-siddhanta-makaranda/jhora-8.0-sss-formula-memo-2026-11-22.md).
+> The harness tolerances are now natal 0.01″ and dasha ±2 s, seeded and end to
+> end. Four fixture transcription errors were corrected; see `fixtures.md`.
+
+**Status:** Comparison harness implemented; production astronomy not yet implemented.  
 **Oracle fixtures:** India and Mojo  
 **Calculation profile under test:** `surya_siddhanta_makaranda_v1`
 
@@ -35,14 +40,17 @@ when independently sourced equations become available.
 ## Known evidence qualifications
 
 - No screenshot records the exact JHora version/build. Window titles identify
-  Jagannatha Hora and the JHD file only.
+  Jagannatha Hora and the JHD file only. The project owner has since confirmed
+  **JHora 8.0** (2026-11-22), and the traced formulas reproduce the screenshots
+  to 0.01″.
 - The preserved option screenshots are for Mojo. Applying those settings to
   India assumes that the same global/session configuration remained active.
 - Mojo's natal screenshot displays Bhava Lagna at `29 Ta 32′42.23″` and Hora
   Lagna at `17 Ge 53′39.75″`; the additional-points screenshot displays the
   same values ending in `42.24″` and `39.76″`. The current transcription uses
-  the natal screenshot. The 0.01″ differences are inside the one-arcsecond
-  numerical gate but remain an audit note, not silently merged evidence.
+  the natal screenshot. The 0.01″ differences match the natal 0.01″ gate. Special
+  lagnas are unsupported for SSS until their sunrise step is traced, so this
+  remains an audit note, not silently merged evidence.
 - Rahu/Ketu retrograde flags in the structured fixture are inferred from the
   selected mean-node behavior; the natal tables do not visibly append `(R)` to
   the nodes.
@@ -83,9 +91,10 @@ that the registered profile exists. Production candidates must carry the exact
 SSS profile ID, and any Drik/Lahiri substitution fails closed.
 
 Longitude comparisons use the shortest circular difference so values around
-0°/360° are handled correctly. Natal and transcribed point longitudes retain
-the one-arcsecond acceptance gate. Dasha boundaries are compared as instants,
-not formatted strings, and report signed seconds. JHora spellings such as
+0°/360° are handled correctly. Natal and transcribed point longitudes use a
+0.01″ acceptance gate, JHora's display precision. Dasha boundaries are compared
+as instants, not formatted strings, report signed seconds, and pass within
+±2 s, because JHora's own search returns the later end of a 1-second bracket. JHora spellings such as
 `Asresha`/`Visakha` are preserved in the oracle and compared through an explicit
 alias map to engine spellings `Ashlesha`/`Vishakha`.
 

@@ -12,9 +12,16 @@ import {
   computeGocharRange,
   resolveNatalGocharContext,
 } from '@/engine/compute'
-import { resolveAstronomyProvider, type AstronomyProvider } from '@/engine/compute/astronomy'
-import { CalculationProfileUnavailableError, resolveCalculationProfile } from '@/engine/compute/profiles'
-import { drikLahiriProvider } from '@/engine/compute/astronomy/drikLahiri'
+import { assertFeatureSupported, bindAstronomyForBirthInput, type BoundAstronomy } from '@/engine/compute/astronomy'
+import {
+  CalculationFeatureUnsupportedError,
+  CalculationProfileUnavailableError,
+  DRIK_LAHIRI_V1,
+  describeCalculationSettings,
+  type CalculationSettings,
+} from '@/engine/compute/profiles'
+import { calculationErrorResponse } from '@/lib/calculation-errors'
+import { resolveStoredChartSettings } from '@/lib/chart-settings'
 import { prisma } from '@/lib/db'
 import { GocharValidationError } from '@/lib/errors'
 import { resolveRequestUser } from '@/lib/auth'
@@ -106,9 +113,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
   let natalMoonSignNumber: number
   let natalLagnaSignNumber: number
-  // Existing persisted charts pre-date profile provenance (Task 6), and so
+  // Existing persisted charts pre-date settings provenance (Task 6), and so
   // are explicitly treated as legacy Drik/Lahiri records.
-  let provider: AstronomyProvider = drikLahiriProvider
+  let settings: CalculationSettings = DRIK_LAHIRI_V1.settings
+  let astronomy: BoundAstronomy | undefined
 
   if (unifiedChartId) {
     try {
@@ -125,9 +133,17 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         return NextResponse.json({ error: 'Chart not found' }, { status: 404 })
       }
 
+      // The saved chart's own settings decide (requirements 5.1). This select
+      // carries no provenance until Task 6 adds the persisted settings column,
+      // so today every saved chart resolves to legacy Drik/Lahiri.
+      settings = resolveStoredChartSettings(chart).settings
+      assertFeatureSupported(settings, 'gochar_range')
+
       natalMoonSignNumber = Math.floor(Number(chart.moonLongitude) / 30) + 1
       natalLagnaSignNumber = Math.floor(Number(chart.lagnaLongitude) / 30) + 1
     } catch (error) {
+      const calculationResponse = calculationErrorResponse(error)
+      if (calculationResponse) return calculationResponse
       console.error('Gochar chart lookup failed:', error)
       return NextResponse.json({ error: 'Failed to load chart' }, { status: 500 })
     }
@@ -140,21 +156,21 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
 
     try {
-      const profile = resolveCalculationProfile(birthData.calculationProfile)
-      const context = profile.id === 'drik_lahiri_v1'
+      const bound = bindAstronomyForBirthInput(birthData)
+      settings = bound.resolved.settings
+      astronomy = bound.astronomy
+      // Fail closed for a model without a date-ranged Gochar (requirements 1.10).
+      assertFeatureSupported(settings, 'gochar_range')
+      // Drik keeps the legacy single-argument call (its public test/mocking
+      // contract); any other planetary model receives its bound model.
+      const context = settings.planetaryModel === 'drik'
         ? resolveNatalGocharContext(birthData)
-        : resolveNatalGocharContext(
-            birthData,
-            (provider = resolveAstronomyProvider(profile))
-          )
+        : resolveNatalGocharContext(birthData, astronomy)
       natalMoonSignNumber = context.natalMoonSignNumber
       natalLagnaSignNumber = context.natalLagnaSignNumber
     } catch (error) {
-      if (error instanceof CalculationProfileUnavailableError) {
-        return NextResponse.json(
-          { error: error.message, code: error.code, calculationProfile: error.calculationProfile },
-          { status: 422 }
-        )
+      if (error instanceof CalculationFeatureUnsupportedError || error instanceof CalculationProfileUnavailableError) {
+        return calculationErrorResponse(error)!
       }
       return validationResponse('birthData could not be used to derive natal Gochar context.', 'birthData')
     }
@@ -169,19 +185,17 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       includeMoon,
     }
     // Retain the legacy single-argument route call for Drik, including its
-    // public test/mocking contract. Future providers receive the selected
-    // astronomy implementation explicitly.
-    const result = provider === drikLahiriProvider
+    // public test/mocking contract. Other planetary models receive their bound
+    // model explicitly.
+    const result = settings.planetaryModel === 'drik' || !astronomy
       ? computeGocharRange(rangeInput)
-      : computeGocharRange(rangeInput, provider)
+      : computeGocharRange(rangeInput, astronomy)
 
     const response: GocharApiResponse = {
       ...result,
       dateFrom: bounds.dateFrom,
       dateTo: bounds.dateTo,
-      // The only available provider in this milestone is Drik/Lahiri. The
-      // profile-driven response label changes when the SSS range provider lands.
-      ayanamsa: 'Lahiri',
+      ayanamsa: describeCalculationSettings(settings).ayanamsa,
     }
 
     return NextResponse.json(response)

@@ -458,6 +458,9 @@ describe('ComputePage — place and coordinate transitions (R5.2, R5.4, R5.5)', 
         latitude: 18.6772446,
         longitude: 73.8981129,
         sunriseMode: 'precise',
+        // The form always states its calculation system (the account default
+        // here, since the stubbed effect never loads one).
+        calculationProfile: 'drik_lahiri_v1',
       }),
     })
     expect(setterCalls[3]).toEqual([buildMalformedResult()])
@@ -604,6 +607,8 @@ describe('ComputePage — saved place restoration (R7.5, R9.1)', () => {
       latitude: 18.6772446,
       longitude: 73.8981129,
       sunriseMode: 'precise',
+      // A chart saved without a profile is a legacy Drik/Lahiri chart.
+      calculationProfile: 'drik_lahiri_v1',
     })
   })
 
@@ -629,6 +634,7 @@ describe('ComputePage — saved place restoration (R7.5, R9.1)', () => {
       latitude: 18.6772446,
       longitude: 73.8981129,
       sunriseMode: 'precise',
+      calculationProfile: 'drik_lahiri_v1',
     })
   })
 

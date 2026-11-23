@@ -673,11 +673,13 @@ PRACTITIONER
 │  (engine/compute/index.ts)    │
 │                               │
 │  computeFullChart()           │
-│  • Resolve immutable profile  │
-│  • Select astronomy provider  │
-│    (currently Drik/Lahiri; SSS │
-│    stateless compute fails 422 │
-│    until provider exists)      │
+│  • Resolve settings (preset + │
+│    sunriseMode, supported list)│
+│  • Bind planetary model to the │
+│    birth place (Drik or SSS)   │
+│  • SSS: model-owned sunrise/   │
+│    sunset events + sunrise-    │
+│    Points.ts; no Swiss call    │
 │  • Planetary positions (D1)   │
 │  • Divisional charts          │
 │    (D1–D60: D1,D2,D3,D4,D5,   │
@@ -696,8 +698,13 @@ PRACTITIONER
 │    via moon.longitude → 7th   │
 │    arg to computeTransits)    │
 │                               │
-│  computeVimshottari()         │
-│  • Full dasha tree            │
+│  computeVimshottariForSettings│
+│  • Full dasha tree; year basis│
+│    from settings (Drik 365.2425│
+│    d; SSS true sidereal years) │
+│  • Chara Dasha only if the    │
+│    model supports it (else an │
+│    unsupportedFeatures entry) │
 └──────────────┬────────────────┘
                │ ComputedChart + DashaTree (JSON)
                │
@@ -715,8 +722,11 @@ PRACTITIONER
 ```
 BirthInput + calculationProfile
     │
-    ├─► resolve profile → AstronomyProvider
-    │     └─► Drik/Lahiri: Swiss Ephemeris (swisseph-v2) → Julian Day, Ayanamsa
+    ├─► resolveCalculationSettings() → settings (validated against the supported list)
+    ├─► bindAstronomy(settings, birth observer) → BoundAstronomy
+    │     ├─► Drik/Lahiri: Swiss Ephemeris (swisseph-v2) → Julian Day, Ayanamsa
+    │     └─► SSS/Makaranda: pure TS memo §1–§8 → Julian Day, day counts, SSS ayanamsa
+    │           └─► dayEvents(): §11.1 sunrise/sunset search → sunrisePoints.ts
     │
     ├─► computeAscendant()           → Lagna longitude, sign
     │

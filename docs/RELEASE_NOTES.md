@@ -9,6 +9,19 @@ Newest release first. Each entry covers one merge to `main`.
 
 ## Unreleased
 
+- **Sri Surya Siddhanta (generalized Makaranda) calculation — API only.**
+  `POST /api/compute` with `calculationProfile: 'surya_siddhanta_makaranda_v1'`
+  now returns a standalone, pure-TypeScript SSS natal chart (JHora 8.0 rules,
+  observer-bound), its special lagnas and upagrahas from the SSS sunrise/sunset
+  events, and a Vimshottari tree in true sidereal solar years. Verified against
+  the India and Mojo JHora fixtures: natal within 0.005″, every special point
+  within 0.01″ (JHora's traced sunrise search), every MD/AD/PD within ±2 s; see
+  `docs/computation_sss_makaranda.md`. Chara Dasha,
+  Varshaphal, Gochar range, timeline and Duration Analysis answer 422 for SSS;
+  SSS charts cannot be saved yet. Calculations are now settings records with
+  presets; Drik/Lahiri output is unchanged. MCP tools return a structured
+  `unsupported` result instead of an error for these cases.
+
 - **Fix: Chara Dasha seed and Scorpio/Aquarius co-lords.** The dasha always
   started from the lagna, and Scorpio/Aquarius always used their node co-lord
   unless the node sat in the sign. It now starts from whichever of the Lagna,

@@ -50,19 +50,21 @@ describe('SSS/Makaranda PVR oracle comparison mechanics', () => {
     expect(report.outcome).toBe('partial')
   })
 
-  it('uses the shortest circular longitude delta and the one-arcsecond gate', () => {
+  it('uses the shortest circular longitude delta and the 0.01-arcsecond display gate', () => {
     const candidate = matchingCandidate()
     const lagna = candidate.natal![0]
-    const report = compareSssCandidateToPvrOracle(fixture, {
-      ...candidate,
-      natal: [
-        { ...lagna, longitude: (lagna.longitude + 359 + 3_599 / 3_600) % 360 },
-        ...candidate.natal!.slice(1),
-      ],
-    })
-    const check = report.checks.find((entry) => entry.key === 'natal.Lagna.longitude')!
-    expect(check.delta?.value).toBeCloseTo(-1, 8)
-    expect(check.status).toBe('pass')
+    const shifted = (by: number) =>
+      compareSssCandidateToPvrOracle(fixture, {
+        ...candidate,
+        natal: [
+          { ...lagna, longitude: (lagna.longitude + 360 + by / 3_600) % 360 },
+          ...candidate.natal!.slice(1),
+        ],
+      }).checks.find((entry) => entry.key === 'natal.Lagna.longitude')!
+    const within = shifted(-0.01)
+    expect(within.delta?.value).toBeCloseTo(-0.01, 6)
+    expect(within.status).toBe('pass')
+    expect(shifted(-0.02).status).toBe('fail')
   })
 
   it('reports scientific deltas instead of widening tolerances', () => {
@@ -77,7 +79,7 @@ describe('SSS/Makaranda PVR oracle comparison mechanics', () => {
     const check = report.checks.find((entry) => entry.key === 'natal.Moon.longitude')!
     expect(check.status).toBe('fail')
     expect(check.delta?.value).toBeCloseTo(2, 8)
-    expect(check.tolerance).toEqual({ value: 1, unit: 'arcseconds' })
+    expect(check.tolerance).toEqual({ value: 0.01, unit: 'arcseconds' })
   })
 
   it('fails closed when Drik/Lahiri output is presented as an SSS candidate', () => {

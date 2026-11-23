@@ -4,10 +4,23 @@ import type {
   SssFixtureDashaPeriod,
 } from '../__fixtures__/suryaSiddhantaMakaranda'
 
+/**
+ * Acceptance tolerances against JHora 8.0's displayed values.
+ *
+ * Revised 2026-11-22 to match what the JHora 8.0 formula memo achieves
+ * (docs/reference/surya-siddhanta-makaranda/jhora-8.0-sss-formula-memo-2026-11-22.md):
+ * - Natal: JHora displays positions to 0.01″, and the memo's rules reproduce
+ *   every graha and Lagna to within 0.005″.
+ * - Dasha: JHora finds each boundary with a search that stops at a 1-second
+ *   bracket and returns its later end, then displays whole seconds (memo §9).
+ *   ±2 s therefore covers both seeded and end-to-end (Moon → Dasha) checks.
+ * - Fixed year: a fixed 365.2425-day year must still miss India's Saturn
+ *   balance by at least 60 hours.
+ */
 export const SSS_ORACLE_ACCEPTANCE_TOLERANCES = Object.freeze({
-  natalArcseconds: 1,
-  seededMahadashaSeconds: 1,
-  endToEndMoonToDashaHours: 4,
+  natalArcseconds: 0.01,
+  seededMahadashaSeconds: 2,
+  endToEndDashaSeconds: 2,
   fixedYearDaysDifferentialHours: 60,
 })
 
@@ -55,7 +68,10 @@ export interface SssCandidateDivisionalChart {
 export interface SssCandidateProvenance {
   /** Versioned constants/equation set, never a label inferred from oracle output. */
   readonly parameterSetId: string
-  /** Page/equation-level source IDs supporting the candidate calculation. */
+  /**
+   * Section-level source IDs supporting the candidate calculation, e.g.
+   * `jhora-8.0-sss-formula-memo-2026-11-22#§4`.
+   */
   readonly formulaSourceIds: readonly string[]
 }
 
@@ -142,6 +158,8 @@ function longitudeCheck(
   expected: number,
   actual: number | undefined
 ): SssOracleCheck {
+  // Every longitude, sunrise-based points included, uses JHora's 0.01″
+  // display gate (requirements 8.4; memo §11.1–§11.2).
   const tolerance = SSS_ORACLE_ACCEPTANCE_TOLERANCES.natalArcseconds
   if (actual === undefined) {
     return {

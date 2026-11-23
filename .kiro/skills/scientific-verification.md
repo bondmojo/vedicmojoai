@@ -129,3 +129,13 @@ verification failure patterns from Tasks 1–2.
 - Run the read-only CLI with
   `npm run sss:compare-pvr -- --fixture india|mojo [--candidate path.json]`.
   Runtime routes must never import the CLI or parse JHora artifacts.
+
+## 12. SSS implementation status (2026-11-23)
+
+- The production SSS model passes every comparable harness check for India and
+  Mojo: natal and all points at 0.01″ (sunrise-based points through the traced
+  memo §11.1 search, reproducing the memo §11.2 residuals), dashas at ±2 s.
+  `engine/compute/verification/sssFixtureCandidate.test.ts` requires zero
+  failing checks; a failure there is a regression. A gap closes only with a
+  traced rule, never a wider tolerance.
+- Export a candidate with `npm run sss:export-candidate -- --fixture india|mojo --out path.json`.

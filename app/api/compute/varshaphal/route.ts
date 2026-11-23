@@ -13,8 +13,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { computeVarshaphal } from '@/engine/compute/varshaphal'
 import { resolveRequestUser } from '@/lib/auth'
-import { resolveAstronomyProvider } from '@/engine/compute/astronomy'
-import { CalculationProfileUnavailableError, resolveCalculationProfile } from '@/engine/compute/profiles'
+import { assertFeatureSupported } from '@/engine/compute/astronomy'
+import { resolveCalculationSettings } from '@/engine/compute/profiles'
+import { calculationErrorResponse } from '@/lib/calculation-errors'
 import { normalizeBirthTime } from '@/engine/compute/time'
 
 const VarshaphalInputSchema = z.object({
@@ -52,9 +53,14 @@ export async function POST(request: NextRequest) {
 
     const input = parsed.data
     const time = normalizeBirthTime(input.time)
-    // Task 4 owns the independent SSS Varshaphal convention. Resolve here so
-    // an SSS request cannot accidentally use the legacy Drik calculation.
-    resolveAstronomyProvider(resolveCalculationProfile(input.calculationProfile))
+    // Resolve and validate the settings and check the model supports
+    // Varshaphal before any computation; an unsupported model gets a typed 422
+    // (PROFILE_TEMPORAL_CONVENTION_UNRESOLVED), never a Drik Varshaphal.
+    const { settings } = resolveCalculationSettings({
+      calculationProfile: input.calculationProfile,
+      sunriseMode: input.sunriseMode,
+    })
+    assertFeatureSupported(settings, 'varshaphal')
 
     const [birthYear] = input.date.split('-').map(Number)
     if (input.varshaYear < birthYear) {
@@ -72,17 +78,15 @@ export async function POST(request: NextRequest) {
       longitude: input.longitude,
       name: input.name,
       sunriseMode: input.sunriseMode ?? 'precise',
+      // The settings are passed through, not just checked (requirements 4.5).
+      calculationProfile: input.calculationProfile,
       varshaYear: input.varshaYear,
     })
 
     return NextResponse.json({ success: true, varshaphal })
   } catch (error) {
-    if (error instanceof CalculationProfileUnavailableError) {
-      return NextResponse.json(
-        { error: error.message, code: error.code, calculationProfile: error.calculationProfile },
-        { status: 422 }
-      )
-    }
+    const calculationResponse = calculationErrorResponse(error)
+    if (calculationResponse) return calculationResponse
     console.error('Varshaphal computation error:', error)
     return NextResponse.json(
       {
@@ -108,7 +112,7 @@ export async function GET() {
       varshaYear: 'number (civil year, 1800..2399)',
       name: 'string (optional)',
       sunriseMode: "'precise' | 'jhora' (optional)",
-      calculationProfile: "'drik_lahiri_v1' | 'surya_siddhanta_makaranda_v1' (optional; SSS provider pending)",
+      calculationProfile: "'drik_lahiri_v1' | 'surya_siddhanta_makaranda_v1' (optional; SSS → 422 PROFILE_TEMPORAL_CONVENTION_UNRESOLVED)",
     },
     output: {
       varshaphal:

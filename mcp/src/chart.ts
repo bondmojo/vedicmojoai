@@ -55,6 +55,8 @@ export interface NormalizedChart {
   birthInput?: unknown
   /** Set for stored paste-source charts, which have no computed domains. */
   isPasteWithoutComputed?: boolean
+  /** Features /api/compute reported as unsupported for the chart's settings. */
+  unsupportedFeatures?: Array<Record<string, unknown> & { feature?: unknown }>
 }
 
 function pick(obj: Record<string, unknown>, key: string): unknown {
@@ -97,6 +99,7 @@ export async function resolveChart(
     const r = (await api.post('/api/compute', args.birthData)) as {
       chart: Record<string, unknown>
       dashaTree: unknown
+      unsupportedFeatures?: NormalizedChart['unsupportedFeatures']
     }
     const ch = r.chart
     return {
@@ -118,6 +121,7 @@ export async function resolveChart(
       pindaStrength: pick(ch, 'pindaStrength'),
       dashaTree: r.dashaTree, // top-level sibling of `chart`
       yogas: pick(ch, 'yogas'),
+      unsupportedFeatures: r.unsupportedFeatures,
     }
   }
 
@@ -160,13 +164,22 @@ interface CharaPeriodLite {
   antardashas?: { sign: string; signNumber: number; start: string; end: string }[]
 }
 
+type UnsupportedEntry = Record<string, unknown> & { feature?: unknown }
+
+function charaUnsupported(entries: UnsupportedEntry[] | undefined): UnsupportedEntry | undefined {
+  return entries?.find((entry) => entry.feature === 'chara_dasha')
+}
+
 export async function resolveCharaDasha(
   api: ApiClient,
   args: { chartId?: string; birthData?: BirthData }
-): Promise<{ name?: string; charaDasha: unknown }> {
+): Promise<{ name?: string; charaDasha: unknown; unsupported?: UnsupportedEntry }> {
   if (args.birthData) {
-    const r = (await api.post('/api/compute', args.birthData)) as { charaDasha?: unknown }
-    return { name: args.birthData.name, charaDasha: r.charaDasha ?? null }
+    const r = (await api.post('/api/compute', args.birthData)) as {
+      charaDasha?: unknown
+      unsupportedFeatures?: UnsupportedEntry[]
+    }
+    return { name: args.birthData.name, charaDasha: r.charaDasha ?? null, unsupported: charaUnsupported(r.unsupportedFeatures) }
   }
 
   if (args.chartId) {
@@ -186,8 +199,12 @@ export async function resolveCharaDasha(
         name: c.name,
         sunriseMode: birth.sunriseMode ?? (c.sunriseMode as string | undefined) ?? 'precise',
         calculationProfile: birth.calculationProfile,
-      })) as { charaDasha?: unknown }
-      return { name: c.name as string | undefined, charaDasha: r.charaDasha ?? null }
+      })) as { charaDasha?: unknown; unsupportedFeatures?: UnsupportedEntry[] }
+      return {
+        name: c.name as string | undefined,
+        charaDasha: r.charaDasha ?? null,
+        unsupported: charaUnsupported(r.unsupportedFeatures),
+      }
     }
     return { name: c.name as string | undefined, charaDasha: null }
   }

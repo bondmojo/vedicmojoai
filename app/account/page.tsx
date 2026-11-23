@@ -1,5 +1,6 @@
 /**
- * /account — account settings: log out, and MCP token management
+ * /account — account settings: log out, the default calculation system for
+ * new charts (planetary model + ayanamsa), and MCP token management
  * (Requirement 7). Shows the active token's label/createdAt/lastUsedAt
  * (Decision 8) without ever re-displaying the raw value — a freshly
  * generated token is shown exactly once (reveal-once UX).
@@ -15,6 +16,20 @@ interface TokenMeta {
   lastUsedAt: string | null
 }
 
+/** GET/PUT /api/account/calculation-system response. */
+interface CalculationSystemResponse {
+  choice: { planetaryModel: string; ayanamsa: { id: string; adjustmentArcseconds: number } }
+  labels: { system: string; ayanamsa: string; vimshottariYearBasis: string }
+  isDefault: boolean
+  canSaveCharts: boolean
+  storedValueInvalid?: boolean
+  options: {
+    planetaryModels: { id: string; label: string; supportedAyanamsas: string[] }[]
+    ayanamsas: { id: string; label: string }[]
+    combinations: { planetaryModel: string; ayanamsa: string; canSaveCharts: boolean }[]
+  }
+}
+
 export default function AccountPage() {
   const router = useRouter()
   const [tokenMeta, setTokenMeta] = useState<TokenMeta | null>(null)
@@ -23,6 +38,70 @@ export default function AccountPage() {
   const [label, setLabel] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  // Default calculation system for new charts.
+  const [system, setSystem] = useState<CalculationSystemResponse | null>(null)
+  const [modelDraft, setModelDraft] = useState('')
+  const [ayanamsaDraft, setAyanamsaDraft] = useState('')
+  const [systemBusy, setSystemBusy] = useState(false)
+  const [systemMessage, setSystemMessage] = useState<string | null>(null)
+  const [systemError, setSystemError] = useState<string | null>(null)
+
+  const applySystem = useCallback((data: CalculationSystemResponse) => {
+    setSystem(data)
+    setModelDraft(data.choice.planetaryModel)
+    setAyanamsaDraft(data.choice.ayanamsa.id)
+  }, [])
+
+  useEffect(() => {
+    fetch('/api/account/calculation-system')
+      .then(async (res) => {
+        if (!res.ok) throw new Error('Could not load your calculation system.')
+        applySystem(await res.json())
+      })
+      .catch((err) => setSystemError(err instanceof Error ? err.message : 'Could not load your calculation system.'))
+  }, [applySystem])
+
+  const supportedAyanamsas =
+    system?.options.planetaryModels.find((model) => model.id === modelDraft)?.supportedAyanamsas ?? []
+
+  const handleModelChange = (planetaryModel: string) => {
+    setModelDraft(planetaryModel)
+    setSystemMessage(null)
+    const supported = system?.options.planetaryModels.find((model) => model.id === planetaryModel)?.supportedAyanamsas ?? []
+    if (!supported.includes(ayanamsaDraft) && supported.length > 0) setAyanamsaDraft(supported[0])
+  }
+
+  const draftViewOnly =
+    system?.options.combinations.find(
+      (combination) => combination.planetaryModel === modelDraft && combination.ayanamsa === ayanamsaDraft,
+    )?.canSaveCharts === false
+
+  const systemChanged =
+    system !== null &&
+    (modelDraft !== system.choice.planetaryModel || ayanamsaDraft !== system.choice.ayanamsa.id)
+
+  const handleSaveSystem = async () => {
+    setSystemBusy(true)
+    setSystemError(null)
+    setSystemMessage(null)
+    try {
+      const res = await fetch('/api/account/calculation-system', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ planetaryModel: modelDraft, ayanamsa: ayanamsaDraft }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setSystemError(data.error || 'Failed to save the calculation system.')
+        return
+      }
+      applySystem(data)
+      setSystemMessage('Saved. New charts on the Chart Computation page will use this system.')
+    } finally {
+      setSystemBusy(false)
+    }
+  }
 
   const loadMeta = useCallback(async () => {
     setLoadingMeta(true)
@@ -98,6 +177,91 @@ export default function AccountPage() {
           >
             Log out
           </button>
+        </section>
+
+        <section className="rounded-lg border border-gray-700 bg-gray-800/50 p-6 space-y-4" aria-labelledby="calc-system-heading">
+          <div>
+            <h2 id="calc-system-heading" className="text-lg font-semibold">Calculation system</h2>
+            <p className="text-sm text-gray-400 mt-1">
+              The planetary model and ayanamsa that new charts use. Charts you have already
+              saved keep the system they were computed with.
+            </p>
+          </div>
+
+          {systemError && (
+            <div role="alert" className="rounded-lg border border-red-800 bg-red-900/30 px-3 py-2 text-sm text-red-300">
+              {systemError}
+            </div>
+          )}
+          {system?.storedValueInvalid && (
+            <div className="rounded-lg border border-amber-700 bg-amber-900/20 px-3 py-2 text-sm text-amber-200">
+              Your saved choice is no longer supported, so the default is shown. Save a new choice.
+            </div>
+          )}
+
+          {system === null ? (
+            !systemError && <p className="text-sm text-gray-400">Loading…</p>
+          ) : (
+            <>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block text-sm">
+                  <span className="text-gray-300">Planetary model</span>
+                  <select
+                    value={modelDraft}
+                    onChange={(e) => handleModelChange(e.target.value)}
+                    disabled={systemBusy}
+                    className="mt-1 block w-full rounded-lg bg-gray-900 border border-gray-700 px-3 py-2 text-sm text-gray-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none"
+                  >
+                    {system.options.planetaryModels.map((model) => (
+                      <option key={model.id} value={model.id}>{model.label}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block text-sm">
+                  <span className="text-gray-300">Ayanamsa</span>
+                  <select
+                    value={ayanamsaDraft}
+                    onChange={(e) => { setAyanamsaDraft(e.target.value); setSystemMessage(null) }}
+                    disabled={systemBusy}
+                    className="mt-1 block w-full rounded-lg bg-gray-900 border border-gray-700 px-3 py-2 text-sm text-gray-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none"
+                  >
+                    {system.options.ayanamsas.map((ayanamsa) => {
+                      const supported = supportedAyanamsas.includes(ayanamsa.id)
+                      return (
+                        <option key={ayanamsa.id} value={ayanamsa.id} disabled={!supported}>
+                          {supported ? ayanamsa.label : `${ayanamsa.label} (not yet available with this model)`}
+                        </option>
+                      )
+                    })}
+                  </select>
+                </label>
+              </div>
+
+              <p className="text-xs text-gray-400">
+                Current: <span className="text-gray-200">{system.labels.system}</span> ·{' '}
+                <span className="text-gray-200">{system.labels.ayanamsa}</span> ayanamsa ·
+                Vimshottari years: {system.labels.vimshottariYearBasis}
+                {system.isDefault && ' (app default)'}
+              </p>
+              {draftViewOnly && (
+                <p className="text-xs text-amber-300">
+                  Charts in this system can be computed and viewed. Saving them, and AI Analysis
+                  on them, are not available yet.
+                </p>
+              )}
+
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={handleSaveSystem}
+                  disabled={systemBusy || !systemChanged}
+                  className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50 transition-colors"
+                >
+                  {systemBusy ? 'Saving…' : 'Save'}
+                </button>
+                {systemMessage && <p role="status" className="text-sm text-emerald-400">{systemMessage}</p>}
+              </div>
+            </>
+          )}
         </section>
 
         <section className="rounded-lg border border-gray-700 bg-gray-800/50 p-6 space-y-4">

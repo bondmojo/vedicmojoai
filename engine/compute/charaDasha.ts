@@ -70,7 +70,7 @@ import type {
   CharaSeedReference,
   PlanetPosition,
 } from './types'
-import { getSignName } from './planets'
+import { getSignName } from './zodiac'
 import { SIGN_LORDS, EXALTATION_SIGNS, getVargaDignityLabel } from './dignity'
 import { SIGN_MODALITY, RASHI_ASPECT_MATRIX } from './relationships'
 import { YEAR_DAYS } from '../constants'

@@ -41,24 +41,33 @@ inclusion: auto
 - Tables come from `engine/constants.ts` (`NAKSHATRA_SPAN_DEG`, `DASHA_SEQUENCE`, `TOTAL_DASHA_YEARS`, `NAKSHATRAS`)
 - Tests: `tests/nakshatra-pada-boundary.test.ts` (exact integer oracle), `tests/nakshatra-shared-locator.test.ts` (BigInt oracle near every cut, boundary risk, Sree Lagna), `tests/vimshottari-nakshatra-boundary.test.ts`. Spec: `.kiro/specs/nakshatra-shared-locator/`
 
-## Calculation Profiles and Astronomy Providers
+## Calculation Settings and Bound Models
 
-- Resolve the calculation profile once at the compute entry point, then pass its
-  `AstronomyProvider` into natal, current-transit, and Gochar work. Do not let a
-  non-Drik profile fall back to Swiss/Lahiri values.
-- `drik_lahiri_v1` is the current production provider. The registered
-  `surya_siddhanta_makaranda_v1` profile deliberately fails closed until the
-  standalone formula provider and profile-specific Dasha year strategy exist.
-  Resolve arbitrary runtime profile IDs through `resolveCalculationProfile()` so
-  invalid IDs produce `CalculationProfileValidationError`, never an undefined
-  provider or an accidental Drik fallback.
-- Until Task 6 creates profile-aware persistence/hash provenance,
-  `createUnifiedChartFromBirthData()` must reject every non-Drik profile with
+- A calculation is a settings record (`engine/compute/profiles.ts`): planetary
+  model, ayanamsa + adjustment, node model, house system, sunrise definition,
+  Vimshottari year basis. Presets are named records. Resolve once with
+  `resolveCalculationSettings()` / `bindAstronomyForBirthInput()`; only
+  `SUPPORTED_CALCULATION_SETTINGS` are accepted (else
+  `CalculationSettingsValidationError`, 400, naming the axis).
+- Every astronomical value comes from one `BoundAstronomy`
+  (`PlanetaryModel.bind(settings, observer)`). There is no location-free SSS
+  evaluation; pass the chart's birth place. Retrograde comes from the model's
+  `LongitudeSample.retrograde`, never from the speed sign.
+- **Never branch on a preset ID** (`tests/no-preset-id-branches.test.ts`).
+  Branch on settings axes or `ModelCapabilities`.
+- Guard every computation a model may not support with
+  `assertFeatureSupported(settings, feature)` before computing; map errors with
+  `lib/calculation-errors.ts`. Saved charts: `resolveStoredChartSettings()`.
+- Drik keeps its legacy sunrise path (`engine/compute/sunrise.ts`) and special-
+  lagna/upagraha formulas. A model with `sunrisePoints: 'model_neutral'` (SSS)
+  uses `dayEvents()` and `engine/compute/sunrisePoints.ts`; never mix them.
+- Vimshottari goes through `computeVimshottariForSettings()`; `YEAR_DAYS` is
+  reachable only for `gregorian_mean`. A calendar basis recomputes the model's
+  own Moon; never feed it a rounded stored Moon.
+- Until Task 6 creates settings-aware persistence/hash provenance,
+  `createUnifiedChartFromBirthData()` rejects settings without
+  `hasLegacyPersistedIdentity()` with
   `CalculationProfilePersistenceUnavailableError` before any legacy dedup lookup.
-- Keep external sunrise **instants** (`engine/compute/sunrise.ts`) separate from
-  the selected provider's Sun longitude. The current Drik helper keeps its legacy
-  06:00 fallback; do not claim the future SSS 72-hour/polar failure contract is
-  implemented before Task 4.
 - Public route/MCP schemas accept padded `HH:MM:SS.s` (up to six fractional
   digits). `engine/compute/time.ts` additionally normalizes old persisted
   unpadded hours for mappers/migrations. Use its split `PreciseUtcInstant` for

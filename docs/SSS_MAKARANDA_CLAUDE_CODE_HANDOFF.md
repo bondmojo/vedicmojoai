@@ -1,6 +1,14 @@
 # Claude Code Handoff — Historical Makarandasāriṇī Research Prototype
 
-**Status:** Ready for research-prototype implementation; production SSS remains blocked  
+> **Superseded 2026-11-22.** The historical Makarandasāriṇī prototype is no
+> longer needed. JHora 8.0's SSS formulas were traced, on the project owner's
+> decision of 2026-11-20, and are documented in
+> [`jhora-8.0-sss-formula-memo-2026-11-22.md`](reference/surya-siddhanta-makaranda/jhora-8.0-sss-formula-memo-2026-11-22.md).
+> Implement that memo through spec Tasks 3–5. The constraints below that forbid
+> using JHora as a formula source no longer apply; never calling or vendoring
+> JHora still does. Kept as history.
+
+**Status:** Superseded 2026-11-22 (see note above). Previously: ready for research-prototype implementation, with production SSS blocked.  
 **Target repository:** VedicMojoAI  
 **Do not implement as:** `surya_siddhanta_makaranda_v1`
 

@@ -70,6 +70,8 @@ interface ShadbalPlanet {
 interface ShadbalResult {
   planets: ShadbalPlanet[]
   strengthRanking: { planet: string; ratio: number }[]
+  /** Set when the calculation system's Shadbala rules are untraced against JHora. */
+  jhoraVerification?: 'unverified'
 }
 
 // Structurally identical to the engine's `DivisionalChart` — aliased so
@@ -297,6 +299,11 @@ export default function ChartSummaryTab({
         <div className="rounded-xl border border-border bg-card p-4">
           <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
             Planetary Strength (Shadbala Ratio)
+            {shadbala.jhoraVerification === 'unverified' && (
+              <span className="ml-2 normal-case font-normal text-amber-500" role="note">
+                Not verified against JHora for this calculation system
+              </span>
+            )}
           </h3>
           <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-3">
             {shadbala.strengthRanking.map((entry) => {

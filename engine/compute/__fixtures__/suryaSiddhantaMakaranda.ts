@@ -6,6 +6,27 @@
  * independent machine-assisted review: Opus review recorded in that document;
  * human release audit: pending. These values are never runtime input, and no
  * test parses a JHora artifact at runtime.
+ *
+ * Corrections, 2026-11-22. The evidence is in fixtures.md
+ * "Transcription corrections", which reviews the stored `.jhd` files and
+ * screenshots against the JHora 8.0 formula memo:
+ * - India time is 00:00:01.002. In `.jhd` files the time field is h.mm with
+ *   decimal minutes, so `0.000167` means 0.0167 minutes. It is not 0.6012
+ *   seconds.
+ * - Mojo latitude/longitude now use the exact `.jhd` values (24°53.3167′,
+ *   74°37.6167′) instead of seconds rounded to whole numbers.
+ * - India Mars/Saturn Moon PD starts 14:32:38 and Mojo Venus/Jupiter AD starts
+ *   06:25:34, as shown in the screenshots.
+ *
+ * Corrections, 2026-11-23:
+ * - Mojo Bhrigu Bindu is Libra 16°42′54.86″, as the additional-points
+ *   screenshot shows. It was transcribed as 16°26′54.86″.
+ * - Mojo Rahu is Rohini pada 2, as both Mojo screenshots show. It was
+ *   transcribed as pada 3; Taurus 15°28′31.31″ lies in Rohini pada 2.
+ *
+ * Two JHora screens disagree by 0.01″ on sunrise-based points: the natal screen
+ * (used here) shows Mandi 55.15″, Bhava Lagna 42.23″ and Hora Lagna 39.75″; the
+ * additional-points screen shows 55.16″, 42.24″ and 39.76″.
  */
 
 export type SssFixtureId = 'india' | 'mojo'
@@ -142,7 +163,7 @@ export const SURYA_SIDDHANTA_MAKARANDA_FIXTURES: readonly SssFixture[] = [
     },
     birth: {
       date: '1947-08-15',
-      time: '00:00:00.6012',
+      time: '00:00:01.002',
       timezone: 5.5,
       latitude: 28 + 40 / 60,
       longitude: 77 + 13 / 60,
@@ -208,8 +229,8 @@ export const SURYA_SIDDHANTA_MAKARANDA_FIXTURES: readonly SssFixture[] = [
       pd(INDIA_MARS_SATURN_AD_ID, 'Mercury', '2026-12-10T04:54:58+05:30', '2027-02-03T12:50:12+05:30'),
       pd(INDIA_MARS_SATURN_AD_ID, 'Ketu', '2027-02-03T12:50:12+05:30', '2027-02-26T12:24:07+05:30'),
       pd(INDIA_MARS_SATURN_AD_ID, 'Venus', '2027-02-26T12:24:07+05:30', '2027-05-04T20:36:56+05:30'),
-      pd(INDIA_MARS_SATURN_AD_ID, 'Sun', '2027-05-04T20:36:56+05:30', '2027-05-25T14:32:23+05:30'),
-      pd(INDIA_MARS_SATURN_AD_ID, 'Moon', '2027-05-25T14:32:23+05:30', '2027-06-29T13:30:24+05:30'),
+      pd(INDIA_MARS_SATURN_AD_ID, 'Sun', '2027-05-04T20:36:56+05:30', '2027-05-25T14:32:38+05:30'),
+      pd(INDIA_MARS_SATURN_AD_ID, 'Moon', '2027-05-25T14:32:38+05:30', '2027-06-29T13:30:24+05:30'),
       pd(INDIA_MARS_SATURN_AD_ID, 'Mars', '2027-06-29T13:30:24+05:30', '2027-07-24T02:40:23+05:30'),
       pd(INDIA_MARS_SATURN_AD_ID, 'Rahu', '2027-07-24T02:40:23+05:30', '2027-09-24T06:13:07+05:30'),
       pd(INDIA_MARS_SATURN_AD_ID, 'Jupiter', '2027-09-24T06:13:07+05:30', '2027-11-16T15:53:13+05:30'),
@@ -227,8 +248,8 @@ export const SURYA_SIDDHANTA_MAKARANDA_FIXTURES: readonly SssFixture[] = [
       date: '1984-05-26',
       time: '07:00:00',
       timezone: 5.5,
-      latitude: 24 + 53 / 60 + 19 / 3600,
-      longitude: 74 + 37 / 60 + 37 / 3600,
+      latitude: 24 + 53.3167 / 60,
+      longitude: 74 + 37.6167 / 60,
     },
     natal: [
       { body: 'Lagna', longitude: degree(2, 29, 36, 59.12), nakshatra: 'Mrigashira', pada: 2, retrograde: false },
@@ -239,7 +260,7 @@ export const SURYA_SIDDHANTA_MAKARANDA_FIXTURES: readonly SssFixture[] = [
       { body: 'Jupiter', longitude: degree(9, 20, 53, 26.23), nakshatra: 'Purva Ashadha', pada: 3, retrograde: true },
       { body: 'Venus', longitude: degree(2, 7, 19, 11.15), nakshatra: 'Krittika', pada: 4, retrograde: false },
       { body: 'Saturn', longitude: degree(7, 16, 29, 37.55), nakshatra: 'Swati', pada: 3, retrograde: true },
-      { body: 'Rahu', longitude: degree(2, 15, 28, 31.31), nakshatra: 'Rohini', pada: 3, retrograde: true },
+      { body: 'Rahu', longitude: degree(2, 15, 28, 31.31), nakshatra: 'Rohini', pada: 2, retrograde: true },
       { body: 'Ketu', longitude: degree(8, 15, 28, 31.31), nakshatra: 'Anuradha', pada: 4, retrograde: true },
     ],
     upagrahas: [
@@ -259,7 +280,7 @@ export const SURYA_SIDDHANTA_MAKARANDA_FIXTURES: readonly SssFixture[] = [
       { name: 'Indu Lagna', longitude: degree(6, 17, 57, 18.41) },
     ],
     additionalPoints: [
-      { name: 'Bhrigu Bindu', longitude: degree(7, 16, 26, 54.86) },
+      { name: 'Bhrigu Bindu', longitude: degree(7, 16, 42, 54.86) },
     ],
     dasha: {
       source: 'docs/reference/surya-siddhanta-makaranda/fixtures.md#displayed-vimshottari-mahadashas-1',
@@ -290,8 +311,8 @@ export const SURYA_SIDDHANTA_MAKARANDA_FIXTURES: readonly SssFixture[] = [
       ad(MOJO_VENUS_MD_ID, 'Sun', '2010-02-03T04:42:31+05:30', '2011-02-03T10:55:07+05:30'),
       ad(MOJO_VENUS_MD_ID, 'Moon', '2011-02-03T10:55:07+05:30', '2012-10-07T13:27:07+05:30'),
       ad(MOJO_VENUS_MD_ID, 'Mars', '2012-10-07T13:27:07+05:30', '2013-12-06T11:47:43+05:30'),
-      ad(MOJO_VENUS_MD_ID, 'Rahu', '2013-12-06T11:47:43+05:30', '2016-12-06T06:25:54+05:30'),
-      ad(MOJO_VENUS_MD_ID, 'Jupiter', '2016-12-06T06:25:54+05:30', '2019-08-07T13:03:15+05:30'),
+      ad(MOJO_VENUS_MD_ID, 'Rahu', '2013-12-06T11:47:43+05:30', '2016-12-06T06:25:34+05:30'),
+      ad(MOJO_VENUS_MD_ID, 'Jupiter', '2016-12-06T06:25:34+05:30', '2019-08-07T13:03:15+05:30'),
       ad(MOJO_VENUS_MD_ID, 'Saturn', '2019-08-07T13:03:15+05:30', '2022-10-08T03:33:10+05:30'),
       ad(MOJO_VENUS_MD_ID, 'Mercury', '2022-10-08T03:33:10+05:30', MOJO_VENUS_KETU_AD_START),
       ad(MOJO_VENUS_MD_ID, 'Ketu', MOJO_VENUS_KETU_AD_START, '2026-10-08T04:23:35+05:30'),

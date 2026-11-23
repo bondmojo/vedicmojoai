@@ -48,13 +48,35 @@ years”** and **“Started from Moon.”**
 
 ## Sunrise evidence and profile rule
 
-The fixture displays Bhava Lagna and Hora Lagna values that are consistent with a
-real sunrise near 05:47 local time at Chittaurgarh, not a 06:00 placeholder. This
-corroborates the approved product rule: SSS/Makaranda always uses the current
-precise astronomical sunrise instant, and gets the Sun's longitude at that instant
-from the SSS provider. The legacy JHora 06:00 sunrise option is not an SSS fallback.
+*Revised 2026-11-22. The original reading below was right about the time but
+wrong about the method.*
 
-For pre-sunrise births, the same rule uses the most recent sunrise on the preceding
-civil day. India provides the sharper regression oracle: its displayed Bhava Lagna
-and Hora Lagna resolve to the preceding day's sunrise, rather than a future sunrise
-or a 06:00 placeholder.
+The fixture's Bhava Lagna and Hora Lagna are consistent with a sunrise near 05:47
+local time at Chittaurgarh, not a 06:00 placeholder. That sunrise is **JHora
+8.0's SSS siddhantic sunrise**, not the precise astronomical (Swiss) sunrise.
+
+The SSS sunrise (memo §7) uses:
+- the SSS Sun's centre, with no refraction;
+- a declination from sin 24° × sin(SSS Sun + SSS ayanamsa);
+- 6h ± cara in local apparent time.
+
+For Mojo it falls at about 05:46:37 IST. The Swiss rise is about 3.7 minutes
+different, which moves Bhava/Hora Lagna by 24′–55′.
+
+*Revised 2026-11-23.* The sunrise **instant** that special lagnas and upagrahas
+use comes from JHora's event search (memo §11.1): the UT instant at which the
+SSS Lagna reaches the SSS Sun. Elapsed time is clock time from that instant.
+- India's Bhava/Hora match exactly.
+- With the search emulated exactly (memo §11.1), Mojo's Bhava, Hora, Ghati and
+  Vighati Lagna, Pranapada, Gulika and Mandi all match within 0.0074″. JHora's
+  sunrise lands about 6 ms after the exact root, and an exact root finder
+  misses the fast points by up to about 2″.
+- Mojo's natal screen shows the Vedic weekday as Saturday. That is why Gulika
+  falls at sunrise: Saturn's part is the first eighth of a Saturday.
+
+The JHora sunrise definition (disc centre, limb, refraction) does apply in SSS
+mode, as an offset in that search; both fixtures match the disc centre. The
+legacy JHora 06:00 sunrise option is not an SSS fallback.
+
+For pre-sunrise births, the anchor is the preceding civil day's SSS sunrise.
+India is a midnight birth, so it provides that regression oracle.

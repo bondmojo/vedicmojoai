@@ -47,13 +47,18 @@
 
 ## Unreleased compute-foundation note
 
-- The SSS/Makaranda profile scaffold adds no database column, table, index, or
-  SSS persistence path yet. Profile provenance is intentionally deferred to its
-  dedicated migration task; existing `UnifiedChart` rows remain Drik/Lahiri by
-  behavior and are not recomputed. Until that profile-aware identity migration
-  lands, `from-compute` rejects an SSS persistence request with
-  `CALCULATION_PROFILE_PERSISTENCE_UNAVAILABLE` before the legacy Drik hash/dedup
-  lookup; this is a guard, not a provisional storage format.
+- The SSS/Makaranda calculation (spec Tasks 3.0–5, 2026-11-23) adds no database
+  column, table, index, or SSS persistence path. Settings provenance is
+  deferred to Task 6; existing `UnifiedChart` rows remain Drik/Lahiri by
+  behavior (`lib/chart-settings.ts` resolves rows without
+  `birthInput.calculationProfile` to Drik) and are not recomputed. Until that
+  migration lands, `from-compute` rejects any settings without a legacy
+  persisted identity with `CALCULATION_PROFILE_PERSISTENCE_UNAVAILABLE` before
+  the legacy Drik hash/dedup lookup, and AI Analysis refuses such a chart the
+  same way; this is a guard, not a provisional storage format.
+- `DashaTree` JSON may carry `fractionalDashaStatus` (`'complete'` |
+  `'unvalidated'`) on calendar-mapped (SSS) trees; Drik trees omit it. Not yet
+  persisted for SSS.
 
 ## Place reference data (v1.7) — `.kiro/specs/place-location-picker/`
 
@@ -376,7 +381,8 @@ migration.
 │    email        TEXT(U)│            │    sessionToken TEXT(U)│
 │    passwordHash TEXT   │            │ FK userId       UUID  │
 │    name         TEXT?  │            │    expires      TSTZ  │
-│    createdAt    TSTZ   │            └──────────────────────┘
+│    defaultCalculationSystem JSONB? │└──────────────────────┘
+│    createdAt    TSTZ   │
 │    updatedAt    TSTZ   │
 └──────────────────────┘
    │ 1:N          │ 1:N              │ 1:N               │ 1:N
@@ -405,6 +411,16 @@ migration.
 - **`User`** — one row per practitioner account. `passwordHash` is bcrypt
   (cost 12, `lib/passwords.ts`). Open self-serve signup, no email verification
   (`POST /api/auth/signup`).
+  - **`defaultCalculationSystem`** (JSONB, nullable; migration
+    `20261123120000_add_user_default_calculation_system`) is the user's
+    default planetary model and ayanamsa for new charts, chosen on `/account`.
+    Its shape is `{ planetaryModel, ayanamsa: { id, adjustmentArcseconds } }`.
+    `lib/calculation-system.ts` validates it against the supported presets.
+  - Null means the app default, Drik + Lahiri, so nothing is backfilled.
+  - An unreadable stored value falls back to the default, and the API says
+    so (`storedValueInvalid`).
+  - Saved charts keep their own settings; this column only seeds the chart
+    form.
 - **`Session`** — database-backed sessions (not JWT). Created/deleted directly
   via the Prisma adapter's `createSession`/`deleteSession` by the custom
   `app/api/auth/{login,logout,signup}` routes — Auth.js's own `signIn()` is

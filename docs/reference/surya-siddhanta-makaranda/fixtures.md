@@ -20,9 +20,47 @@ not release-audited while its human audit status is pending.
 | Human release audit | **Pending** — two independent human reads are required before an SSS release |
 | Runtime use | Prohibited; tests use a separately maintained, audited test fixture |
 
-`*.jhd` stores coordinates in a degrees-minutes-like format rather than decimal
-degrees. For example, `-74.376167` is displayed by JHora as 74°37′37″ E; the
-negative sign is JHora's east-positive storage convention, not a west longitude.
+### `.jhd` field formats
+
+The first `.jhd` lines are: month, day, year, local time, time zone, longitude,
+latitude, and so on. JHora 8.0 reads each angle and time field as **whole units
+followed by decimal minutes** (`d.mm…` or `h.mm…`), not as decimal degrees or
+hours. East longitudes and east time zones are stored as negative numbers.
+North latitude is positive.
+
+| Field | Stored | Meaning |
+|---|---|---|
+| India time | `0.000167` | 0 h 00.0167 min = **00:00:01.002** |
+| India / Mojo time zone | `-5.300000` | 5 h 30 min east = UTC+05:30 |
+| India longitude | `-77.130000` | 77°13.0000′ E |
+| Mojo longitude | `-74.376167` | 74°37.6167′ E = 74°37′37.002″ E |
+| Mojo latitude | `24.533167` | 24°53.3167′ N = 24°53′19.002″ N |
+
+### Transcription corrections (2026-11-22)
+
+These were found by checking the fixtures against the JHora 8.0 formula memo
+([`jhora-8.0-sss-formula-memo-2026-11-22.md`](jhora-8.0-sss-formula-memo-2026-11-22.md)).
+That memo reproduces every displayed natal value to 0.01″. Each correction was
+confirmed against the preserved source artifacts. The source artifacts themselves
+are unchanged.
+
+| Item | Was | Corrected | Evidence |
+|---|---|---|---|
+| India birth time | 00:00:00.6012 (field read as decimal hours) | **00:00:01.002** | `source/india.jhd` field 4 under the format above. Natal values moved under 1″, but the old value shifted every dasha boundary by about 46 minutes. |
+| Mojo latitude / longitude | 24°53′19″ / 74°37′37″ | **24°53.3167′ / 74°37.6167′** | `source/mojo.jhd`. Rounding to whole arc-seconds is worth about 1 s on dasha boundaries. |
+| India Mars/Saturn: Sun PD end and Moon PD start | 2027-05-25 14:32:23 | **2027-05-25 14:32:38** | `source/india-mars-saturn-ad-pratyantardashas.png` |
+| Mojo Venus MD: Rahu AD end and Jupiter AD start | 2016-12-06 06:25:54 | **2016-12-06 06:25:34** | `source/mojo-venus-md-antardashas.png` |
+| Mojo Bhrigu Bindu *(2026-11-23)* | Libra 16°26′54.86″ | **Libra 16°42′54.86″** | `source/mojo-additional-points.png`. This is exactly the forward Moon–Rahu midpoint of the memo's Moon and Rahu. |
+| Mojo Rahu pada *(2026-11-23)* | Rohini 3 | **Rohini 2** | `source/mojo-natal.png` and `source/mojo-additional-points.png` both show pada 2. Taurus 15°28′31.31″ lies in Rohini pada 2 (13°20′–16°40′). Every other transcribed pada was rechecked against its longitude and agrees. |
+
+**Two JHora screens, 0.01″ apart.** For Mojo, the natal screen shows Mandi
+23°59′55.15″, Bhava Lagna 29°32′42.23″ and Hora Lagna 17°53′39.75″. The
+additional-points screen shows 55.16″, 42.24″ and 39.76″. These points depend
+on JHora's sunrise search (memo §11), whose result moves by a few milliseconds
+between screens. The fixture keeps the natal-screen values. The traced search
+(memo §11.1) reproduces the additional-points screen to the displayed digit,
+and the natal screen within 0.0074″, so sunrise-based points are compared at
+0.01″.
 
 All Dasha timestamps below are local civil timestamps as JHora displays them for
 the fixture's saved UTC+05:30 timezone.
@@ -33,7 +71,7 @@ the fixture's saved UTC+05:30 timezone.
 |---|---|
 | Raw record | [`source/india.jhd`](source/india.jhd) |
 | Birth date | 1947-08-15 |
-| Saved local time | `0.000167` hours ≈ 00:00:00.6012 (JHora display rounds to 00:00:01) |
+| Saved local time | `0.000167` (h.mm, decimal minutes) = 00:00:01.002 (JHora displays 00:00:01) |
 | Timezone | UTC+05:30 |
 | Place | Delhi, India |
 | Latitude | 28°40′00″ N |
@@ -105,8 +143,8 @@ Source: [`source/india-mars-saturn-ad-pratyantardashas.png`](source/india-mars-s
 | Mercury | 2026-12-10 04:54:58 | 2027-02-03 12:50:12 |
 | Ketu | 2027-02-03 12:50:12 | 2027-02-26 12:24:07 |
 | Venus | 2027-02-26 12:24:07 | 2027-05-04 20:36:56 |
-| Sun | 2027-05-04 20:36:56 | 2027-05-25 14:32:23 |
-| Moon | 2027-05-25 14:32:23 | 2027-06-29 13:30:24 |
+| Sun | 2027-05-04 20:36:56 | 2027-05-25 14:32:38 |
+| Moon | 2027-05-25 14:32:38 | 2027-06-29 13:30:24 |
 | Mars | 2027-06-29 13:30:24 | 2027-07-24 02:40:23 |
 | Rahu | 2027-07-24 02:40:23 | 2027-09-24 06:13:07 |
 | Jupiter | 2027-09-24 06:13:07 | 2027-11-16 15:53:13 |
@@ -122,8 +160,8 @@ Source: [`source/india-mars-saturn-ad-pratyantardashas.png`](source/india-mars-s
 | Birth date/time | 1984-05-26 07:00:00 |
 | Timezone | UTC+05:30 |
 | Place | Chittaurgarh, India |
-| Latitude | 24°53′19″ N |
-| Longitude | 74°37′37″ E |
+| Latitude | 24°53.3167′ N (24°53′19.002″) |
+| Longitude | 74°37.6167′ E (74°37′37.002″) |
 
 ### Displayed natal positions
 
@@ -137,7 +175,7 @@ Source: [`source/india-mars-saturn-ad-pratyantardashas.png`](source/india-mars-s
 | Jupiter | Sagittarius 20°53′26.23″ | Purva Ashadha 3 | Retrograde |
 | Venus | Taurus 7°19′11.15″ | Krittika 4 | |
 | Saturn | Libra 16°29′37.55″ | Swati 3 | Retrograde |
-| Rahu (mean) | Taurus 15°28′31.31″ | Rohini 3 | |
+| Rahu (mean) | Taurus 15°28′31.31″ | Rohini 2 | Pada corrected 2026-11-23 |
 | Ketu | Scorpio 15°28′31.31″ | Anuradha 4 | |
 
 ### Additional displayed points
@@ -154,7 +192,7 @@ Source: [`source/india-mars-saturn-ad-pratyantardashas.png`](source/india-mars-s
 | Sree Lagna | Cancer 4°24′16.12″ |
 | Pranapada | Capricorn 18°13′50.56″ |
 | Indu Lagna | Virgo 17°57′18.41″ |
-| Bhrigu Bindu | Libra 16°26′54.86″ |
+| Bhrigu Bindu | Libra 16°42′54.86″ (corrected 2026-11-23) |
 | Dhooma | Virgo 24°34′40.14″ |
 | Vyatipata | Libra 5°25′19.86″ |
 
@@ -182,8 +220,8 @@ Source: [`source/mojo-venus-md-antardashas.png`](source/mojo-venus-md-antardasha
 | Sun | 2010-02-03 04:42:31 | 2011-02-03 10:55:07 |
 | Moon | 2011-02-03 10:55:07 | 2012-10-07 13:27:07 |
 | Mars | 2012-10-07 13:27:07 | 2013-12-06 11:47:43 |
-| Rahu | 2013-12-06 11:47:43 | 2016-12-06 06:25:54 |
-| Jupiter | 2016-12-06 06:25:54 | 2019-08-07 13:03:15 |
+| Rahu | 2013-12-06 11:47:43 | 2016-12-06 06:25:34 |
+| Jupiter | 2016-12-06 06:25:34 | 2019-08-07 13:03:15 |
 | Saturn | 2019-08-07 13:03:15 | 2022-10-08 03:33:10 |
 | Mercury | 2022-10-08 03:33:10 | 2025-08-07 02:18:54 |
 | Ketu | 2025-08-07 02:18:54 | 2026-10-08 04:23:35 |

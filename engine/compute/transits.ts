@@ -2,8 +2,9 @@
  * engine/compute/transits.ts — Current Gochar (transit) + Sade Sati timeline.
  */
 
-import { drikLahiriProvider, normalizeLongitude } from './astronomy/drikLahiri'
-import type { AstronomyBody, AstronomyProvider } from './astronomy'
+import { drikLongitudeOnlyAstronomy, drikPlanetaryModel } from './astronomy/drikLahiri'
+import type { AstronomyBody, BoundAstronomy } from './astronomy'
+import { DRIK_LAHIRI_V1 } from './profiles'
 
 // ─── Types ──────────────────────────────────────────────────────────
 
@@ -134,7 +135,7 @@ const PLANET_BODIES: { name: Exclude<AstronomyBody, 'Ketu'> }[] = [
   { name: 'Rahu' },
 ]
 
-function toJD(date: Date, provider: AstronomyProvider = drikLahiriProvider): number {
+function toJD(date: Date, provider: BoundAstronomy = drikLongitudeOnlyAstronomy): number {
   // Preserve the legacy current-transit precision: this module historically
   // passed whole UTC seconds to swe_julday. Gochar range intentionally uses
   // millisecond precision through its separate adapter.
@@ -143,24 +144,24 @@ function toJD(date: Date, provider: AstronomyProvider = drikLahiriProvider): num
 }
 
 /** Convert a Julian Day (UT) back into a JS Date. */
-function jdToDate(jd: number, provider: AstronomyProvider = drikLahiriProvider): Date {
+function jdToDate(jd: number, provider: BoundAstronomy = drikLongitudeOnlyAstronomy): Date {
   return provider.julianDayToDate(jd, 'second')
 }
 
-function getSiderealLongitude(jd: number, body: AstronomyBody, provider: AstronomyProvider): number {
+function getSiderealLongitude(jd: number, body: AstronomyBody, provider: BoundAstronomy): number {
   return provider.longitudeAt(jd, body).longitude
 }
 
 function getSignNumber(lon: number): number { return Math.floor(lon / 30) + 1 }
 
 /** Sidereal sign (1–12) of a Swiss Ephemeris body at a given JD. */
-function bodySignAt(jd: number, body: AstronomyBody, provider: AstronomyProvider): number {
+function bodySignAt(jd: number, body: AstronomyBody, provider: BoundAstronomy): number {
   return getSignNumber(getSiderealLongitude(jd, body, provider))
 }
 
-/** Sidereal ascendant sign (1–12) at a given JD for a location. */
-function ascSignAt(jd: number, latitude: number, longitude: number, provider: AstronomyProvider): number {
-  return getSignNumber(provider.computeAscendant(jd, latitude, longitude).longitude)
+/** Sidereal ascendant sign (1–12) at a given JD for the bound model's observer. */
+function ascSignAt(jd: number, provider: BoundAstronomy): number {
+  return getSignNumber(provider.ascendantAt(jd).longitude)
 }
 
 /**
@@ -253,7 +254,7 @@ function computeSadeSatiPeriods(
   natalMoonSignNumber: number,
   birthYear: number,
   asOfDate: Date,
-  provider: AstronomyProvider,
+  provider: BoundAstronomy,
 ): SadeSatiPeriod[] {
   const moonMinus1 = ((natalMoonSignNumber - 2 + 12) % 12) + 1
   const moonPlus1  = (natalMoonSignNumber % 12) + 1
@@ -376,7 +377,7 @@ function scanDegreeSadeSatiSegments(
   natalMoonLongitude: number,
   startJd: number,
   endJd: number,
-  provider: AstronomyProvider,
+  provider: BoundAstronomy,
 ): { key: number; start: number; end: number }[] {
   const insideAt = (jd: number): boolean =>
     shorterArc(getSiderealLongitude(jd, 'Saturn', provider), natalMoonLongitude) <= 45
@@ -419,7 +420,7 @@ function computeDegreeSadeSatiInternal(
   birthYear: number,
   asOfDate: Date,
   testHorizon?: { start: Date; end: Date },
-  provider: AstronomyProvider = drikLahiriProvider
+  provider: BoundAstronomy = drikLongitudeOnlyAstronomy
 ): DegreeSadeSatiInfo {
   const scanFromYear = birthYear - 33
   const scanToYear = new Date().getUTCFullYear() + 35
@@ -506,7 +507,7 @@ export function computeDegreeSadeSati(
   natalMoonLongitude: number,
   birthYear: number,
   asOfDate: Date,
-  provider: AstronomyProvider = drikLahiriProvider
+  provider: BoundAstronomy = drikLongitudeOnlyAstronomy
 ): DegreeSadeSatiInfo {
   return computeDegreeSadeSatiInternal(natalMoonLongitude, birthYear, asOfDate, undefined, provider)
 }
@@ -524,7 +525,7 @@ export function computeDegreeSadeSatiWithTestHorizon(
   birthYear: number,
   asOfDate: Date,
   testHorizon: { start: Date; end: Date },
-  provider: AstronomyProvider = drikLahiriProvider
+  provider: BoundAstronomy = drikLongitudeOnlyAstronomy
 ): DegreeSadeSatiInfo {
   return computeDegreeSadeSatiInternal(natalMoonLongitude, birthYear, asOfDate, testHorizon, provider)
 }
@@ -539,7 +540,7 @@ export function computeDegreeSadeSatiWithTestHorizon(
 function computeMoonTransits(
   natalMoonSignNumber: number,
   asOfDate: Date,
-  provider: AstronomyProvider,
+  provider: BoundAstronomy,
 ): MoonTransitPeriod[] {
   const transits: MoonTransitPeriod[] = []
   const moonSign = (jd: number) => bodySignAt(jd, 'Moon', provider)
@@ -584,12 +585,10 @@ function computeMoonTransits(
 function computeAscendantTransits(
   natalLagnaSignNumber: number,
   asOfDate: Date,
-  latitude: number,
-  longitude: number,
-  provider: AstronomyProvider,
+  provider: BoundAstronomy,
 ): AscendantTransitPeriod[] {
   const transits: AscendantTransitPeriod[] = []
-  const ascSign = (jd: number) => ascSignAt(jd, latitude, longitude, provider)
+  const ascSign = (jd: number) => ascSignAt(jd, provider)
 
   const nowJd = toJD(asOfDate, provider)
   const nowMs = asOfDate.getTime()
@@ -626,6 +625,14 @@ function computeAscendantTransits(
 
 // ─── Main Export ─────────────────────────────────────────────────────
 
+/**
+ * @param latitude / longitude  Observer for the default Drik binding only. The
+ *   Drik Duration Analysis overlay still relies on the Delhi default until the
+ *   Drik review (requirements 5.2). When `astronomy` is passed, its own bound
+ *   observer is used for the ascendant and these two are ignored.
+ * @param astronomy  The chart's bound model. Every SSS caller must pass one
+ *   bound to the chart's birth place (requirements 2.10).
+ */
 export function computeTransits(
   natalMoonSignNumber: number,
   natalLagnaSignNumber: number,
@@ -634,31 +641,34 @@ export function computeTransits(
   latitude: number = 28.6,
   longitude: number = 77.2,
   natalMoonLongitude?: number,
-  provider: AstronomyProvider = drikLahiriProvider
+  astronomy?: BoundAstronomy
 ): TransitAnalysis {
+  const provider = astronomy ?? drikPlanetaryModel.bind(DRIK_LAHIRI_V1.settings, {
+    latitude,
+    eastLongitude: longitude,
+    timezoneHoursEast: 0,
+  })
   const jd = toJD(asOfDate, provider)
 
   const transits: TransitPlanet[] = []
 
+  // Retrograde comes from the model's own flag (Drik: speed sign; SSS: śīghra
+  // limits), never from the speed here (requirements 2.5).
+  const addPlanet = (pname: AstronomyBody) => {
+    const sample = provider.longitudeAt(jd, pname)
+    const plon = sample.longitude
+    const sn = getSignNumber(plon)
+    transits.push({
+      planet: pname, longitude: plon, sign: SIGNS[sn - 1], signNumber: sn,
+      degreeInSign: plon % 30, retrograde: sample.retrograde,
+      houseFromMoon: ((sn - natalMoonSignNumber + 12) % 12) + 1,
+      houseFromLagna: ((sn - natalLagnaSignNumber + 12) % 12) + 1,
+    })
+  }
+
   for (const { name } of PLANET_BODIES) {
-    const sample = provider.longitudeAt(jd, name)
-    const lon = sample.longitude
-    const speed = sample.longitudeSpeed
-
-    const addPlanet = (pname: string, plon: number, pspeed: number) => {
-      const sn = getSignNumber(plon)
-      transits.push({
-        planet: pname, longitude: plon, sign: SIGNS[sn - 1], signNumber: sn,
-        degreeInSign: plon % 30, retrograde: pspeed < 0,
-        houseFromMoon: ((sn - natalMoonSignNumber + 12) % 12) + 1,
-        houseFromLagna: ((sn - natalLagnaSignNumber + 12) % 12) + 1,
-      })
-    }
-
-    addPlanet(name, lon, speed)
-    if (name === 'Rahu') {
-      addPlanet('Ketu', normalizeLongitude(lon + 180), speed)
-    }
+    addPlanet(name)
+    if (name === 'Rahu') addPlanet('Ketu')
   }
 
   // Sade Sati
@@ -687,7 +697,7 @@ export function computeTransits(
   const moonT = transits.find(t => t.planet === 'Moon')!
 
   const moonTransits = computeMoonTransits(natalMoonSignNumber, asOfDate, provider)
-  const ascTransits  = computeAscendantTransits(natalLagnaSignNumber, asOfDate, latitude, longitude, provider)
+  const ascTransits  = computeAscendantTransits(natalLagnaSignNumber, asOfDate, provider)
 
   const sadeSatiByDegree = Number.isFinite(natalMoonLongitude)
     ? computeDegreeSadeSati(natalMoonLongitude as number, birthYear, asOfDate, provider)

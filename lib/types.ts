@@ -319,6 +319,14 @@ export interface DashaTree {
   balance_years: number
   /** Ordered sequence of Mahadashas covering the full 120-year cycle. */
   mahadashas: MahaDasha[]
+  /**
+   * Calendar-mapped trees only (requirements 5.7). `unvalidated`: an
+   * intentionally MD-only tree (every `antardashas` is []) whose AD/PD
+   * boundaries are not yet validated against JHora; consumers must not slice
+   * it below MD. `complete`: AD/PD present and validated. Absent on Drik trees
+   * (legacy, complete).
+   */
+  fractionalDashaStatus?: 'unvalidated' | 'complete'
 }
 
 // ─── Pipeline Types ─────────────────────────────────────────────────

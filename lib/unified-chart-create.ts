@@ -19,7 +19,8 @@ import {
 import { birthInputToUtcDate, normalizeBirthTime } from '@/engine/compute/time'
 import {
   CalculationProfilePersistenceUnavailableError,
-  resolveCalculationProfile,
+  hasLegacyPersistedIdentity,
+  resolveCalculationSettings,
   type CalculationProfileId,
 } from '@/engine/compute/profiles'
 
@@ -63,9 +64,14 @@ export interface CreateUnifiedResult {
 export async function createUnifiedChartFromBirthData(
   input: BirthDataInput
 ): Promise<CreateUnifiedResult> {
-  const profile = resolveCalculationProfile(input.calculationProfile)
-  if (profile.id !== 'drik_lahiri_v1') {
-    throw new CalculationProfilePersistenceUnavailableError(profile.id)
+  // Only settings with a defined persisted identity may reach legacy Drik
+  // dedup; Task 6 adds settings-aware identity for the rest.
+  const { preset, settings } = resolveCalculationSettings({
+    calculationProfile: input.calculationProfile,
+    sunriseMode: input.sunriseMode,
+  })
+  if (!hasLegacyPersistedIdentity(settings)) {
+    throw new CalculationProfilePersistenceUnavailableError(preset?.id ?? null)
   }
 
   const time = normalizeBirthTime(input.time)

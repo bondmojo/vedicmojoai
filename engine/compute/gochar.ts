@@ -2,8 +2,8 @@
  * engine/compute/gochar.ts — Deterministic date-ranged Gochar (transit)
  * occupancy intervals.
  *
- * Engine-only range scanning lives here. Astronomical samples arrive through an
- * `AstronomyProvider`; the Swiss-Ephemeris-bearing Drik implementation is
+ * Engine-only range scanning lives here. Astronomical samples arrive through a
+ * `BoundAstronomy`; the Swiss-Ephemeris-bearing Drik implementation is
  * isolated in `astronomy/drikLahiri.ts`. The Gochar response contracts live in
  * `lib/gocharRange.ts`, a client-safe leaf, so UI code never reaches native
  * runtime code merely to describe API data.
@@ -11,13 +11,12 @@
  * Spec: .kiro/specs/gochar-feature/
  */
 
-import { getSignName } from './planets'
+import { getSignName } from './zodiac'
 import {
-  drikLahiriProvider,
+  drikLongitudeOnlyAstronomy,
   getDrikBodyForSwissId,
 } from './astronomy/drikLahiri'
-import { resolveAstronomyProvider, type AstronomyProvider } from './astronomy'
-import { resolveCalculationProfile } from './profiles'
+import { bindAstronomyForBirthInput, type BoundAstronomy } from './astronomy'
 import type { BirthInput } from './types'
 import { GocharValidationError } from '@/lib/errors'
 import type {
@@ -82,11 +81,11 @@ export interface NatalGocharContext {
  */
 export function resolveNatalGocharContext(
   input: BirthInput,
-  provider = resolveAstronomyProvider(resolveCalculationProfile(input.calculationProfile))
+  astronomy: BoundAstronomy = bindAstronomyForBirthInput(input).astronomy
 ): NatalGocharContext {
-  const jd = provider.birthInputToJulianDay(input)
-  const asc = provider.computeAscendant(jd, input.latitude, input.longitude)
-  const moon = provider.computePlanets(jd, asc.signNumber).find((p) => p.planet === 'Moon')
+  const jd = astronomy.julianDayFromCivil(input)
+  const asc = astronomy.ascendantAt(jd)
+  const moon = astronomy.planetsAt(jd, asc.signNumber).find((p) => p.planet === 'Moon')
   if (!moon) throw new Error('Moon position could not be computed')
   return {
     natalMoonSignNumber: moon.signNumber,
@@ -145,7 +144,7 @@ export const GOCHAR_BODY_IDS: ReadonlyArray<{ graha: GocharGraha; id: number }> 
 // ─── Astronomy-provider date conversion ─────────────────────────────────
 
 /** Converts a JS `Date` (UTC) to a Julian Day (UT). */
-function toJD(date: Date, provider: AstronomyProvider = drikLahiriProvider): number {
+function toJD(date: Date, provider: BoundAstronomy = drikLongitudeOnlyAstronomy): number {
   return provider.dateToJulianDay(date)
 }
 
@@ -171,7 +170,7 @@ function toJD(date: Date, provider: AstronomyProvider = drikLahiriProvider): num
  *
  * Guarded by `gochar.range.test.ts` — "millisecond-precision bounds".
  */
-function jdToDate(jd: number, provider: AstronomyProvider = drikLahiriProvider): Date {
+function jdToDate(jd: number, provider: BoundAstronomy = drikLongitudeOnlyAstronomy): Date {
   return provider.julianDayToDate(jd, 'millisecond')
 }
 
@@ -185,8 +184,8 @@ export interface GocharLongitudeSample {
  * Reads a body's sidereal longitude AND its instantaneous `longitudeSpeed`
  * from one provider sample.
  *
- * The default is the Drik/Lahiri provider for backwards compatibility. A
- * caller can pass a different provider explicitly; implementations must not
+ * The default is the Drik/Lahiri longitude-only binding for backwards
+ * compatibility. A caller can pass a bound model explicitly; it must not
  * silently use tropical longitude or discard the speed required by
  * `stepIsSafe()` below. See `gochar.sidereal.test.ts`.
  *
@@ -196,7 +195,7 @@ export interface GocharLongitudeSample {
 export function getSiderealLongitude(
   jd: number,
   bodyId: number,
-  provider: AstronomyProvider = drikLahiriProvider
+  provider: BoundAstronomy = drikLongitudeOnlyAstronomy
 ): GocharLongitudeSample {
   const sample = provider.longitudeAt(jd, getDrikBodyForSwissId(bodyId))
   return {
@@ -435,7 +434,7 @@ const COARSE_STEPS: Record<string, number> = {
  */
 export function computeGocharRange(
   input: GocharRangeInput,
-  provider: AstronomyProvider = drikLahiriProvider
+  provider: BoundAstronomy = drikLongitudeOnlyAstronomy
 ): GocharRangeResult {
   const { natalMoonSignNumber, natalLagnaSignNumber, start, end, includeMoon } = input
 
