@@ -392,6 +392,13 @@ scientific features.
     06:00 option). *(2026-11-23)*
     The form state holds a settings record, so the settings phase can replace the
     preset selector with per-axis selectors without restructuring.
+    *(Partly done, 2026-11-23.)* `/account` now has a **default calculation
+    system**: planetary-model and ayanamsa selectors stored in
+    `User.defaultCalculationSystem`, with unsupported combinations disabled.
+    The Chart Computation page computes with it and shows which system is
+    active. A loaded saved chart is recomputed in its own system. SSS results
+    are view-only (Save and AI Analysis disabled) until Task 6. Still open: a
+    per-chart selector and the "generate as separate chart" flow on the form.
   - [~] 8.3 Replace universal Lahiri wording in chart tables, Dasha, Gochar,
     reports, Copy-for-AI, API responses, and MCP descriptions with profile-driven
     labels.

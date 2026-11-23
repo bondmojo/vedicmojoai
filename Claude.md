@@ -147,9 +147,19 @@ through the year and the Tajika Mudda dasha (see `.kiro/specs/varshaphal-dashas/
 Sri Surya Siddhanta model. `POST /api/compute` returns the SSS natal chart and
 its true-sidereal-solar-year Vimshottari tree. SSS charts **cannot be saved**
 yet (Task 6 — `from-compute` still answers 422
-`CALCULATION_PROFILE_PERSISTENCE_UNAVAILABLE`), and the UI does not offer the
-preset yet (Task 8). Drik/Lahiri is unchanged and the default. Full detail,
-results and gaps: `docs/computation_sss_makaranda.md`.
+`CALCULATION_PROFILE_PERSISTENCE_UNAVAILABLE`).
+
+To view SSS in the UI, a user picks it as their **default calculation
+system** on `/account`: two selectors, planetary model and ayanamsa, stored in
+`User.defaultCalculationSystem` through `GET`/`PUT
+/api/account/calculation-system`. The Chart Computation page then computes
+with it. Because SSS charts can't be saved yet, they are view-only there: Save
+Chart and Run AI Analysis are disabled with a note. A loaded saved chart is
+always recomputed in its own system. A per-chart selector on the form is still
+Task 8.
+
+Drik/Lahiri is unchanged and the default. Full detail, results and gaps:
+`docs/computation_sss_makaranda.md`.
 
 **Formula source.** On 2026-11-20 the project owner decided to take the SSS
 formulas from JHora 8.0; on 2026-11-22 `jhora.exe` became the base for every
@@ -235,6 +245,10 @@ per-user MCP tokens.
   (`POST /api/account/mcp-token`, reveal-once, one active token per user) —
   not something the MCP process itself calls, so `mcp/src/*` needed zero
   changes; only what the `x-mcp-token` string resolves to changed.
+- **Default calculation system:** `/account` also stores the user's default
+  planetary model and ayanamsa for new charts (`User.defaultCalculationSystem`,
+  `/api/account/calculation-system`, `lib/calculation-system.ts`). See
+  "SSS/Makaranda" above.
 - **MCP OAuth authorization server** (`app/.well-known/**`,
   `app/oauth/authorize`, `app/api/oauth/*`) — a second, additional way to
   get a token for `POST /api/mcp`, alongside the manual flow above (which is

@@ -752,6 +752,18 @@ Net-new — the repo had zero auth infrastructure before this. **Auth.js
   a non-production `MCP_DEV_USER_EMAIL` fallback exists only when **no**
   token header is sent at all (an invalid/revoked token never falls through
   to it).
+- Default calculation system: `GET`/`PUT /api/account/calculation-system`
+  (`resolveRequestUser`) reads and saves `User.defaultCalculationSystem`.
+  - `/account` shows it as two selectors, planetary model and ayanamsa. An
+    ayanamsa that has no supported combination with the chosen model is
+    disabled. The option lists come from the presets, so a newly admitted
+    combination appears without UI changes.
+  - The Chart Computation page (`/`) sends the matching preset as
+    `calculationProfile` and shows which system it is using. A loaded saved
+    chart is always recomputed in its own stored system.
+  - A system whose charts cannot be saved yet (SSS until spec Task 6) is
+    view-only: Save Chart and Run AI Analysis are disabled with a note.
+  - Validation is shared through `lib/calculation-system.ts`.
 - `lib/rateLimit.ts` — minimal in-memory sliding-window limiter applied to
   the auth routes; explicitly does not survive a restart or work across
   multiple instances (fine at this app's single-instance scale, flagged

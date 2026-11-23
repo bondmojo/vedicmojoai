@@ -381,7 +381,8 @@ migration.
 │    email        TEXT(U)│            │    sessionToken TEXT(U)│
 │    passwordHash TEXT   │            │ FK userId       UUID  │
 │    name         TEXT?  │            │    expires      TSTZ  │
-│    createdAt    TSTZ   │            └──────────────────────┘
+│    defaultCalculationSystem JSONB? │└──────────────────────┘
+│    createdAt    TSTZ   │
 │    updatedAt    TSTZ   │
 └──────────────────────┘
    │ 1:N          │ 1:N              │ 1:N               │ 1:N
@@ -410,6 +411,16 @@ migration.
 - **`User`** — one row per practitioner account. `passwordHash` is bcrypt
   (cost 12, `lib/passwords.ts`). Open self-serve signup, no email verification
   (`POST /api/auth/signup`).
+  - **`defaultCalculationSystem`** (JSONB, nullable; migration
+    `20261123120000_add_user_default_calculation_system`) is the user's
+    default planetary model and ayanamsa for new charts, chosen on `/account`.
+    Its shape is `{ planetaryModel, ayanamsa: { id, adjustmentArcseconds } }`.
+    `lib/calculation-system.ts` validates it against the supported presets.
+  - Null means the app default, Drik + Lahiri, so nothing is backfilled.
+  - An unreadable stored value falls back to the default, and the API says
+    so (`storedValueInvalid`).
+  - Saved charts keep their own settings; this column only seeds the chart
+    form.
 - **`Session`** — database-backed sessions (not JWT). Created/deleted directly
   via the Prisma adapter's `createSession`/`deleteSession` by the custom
   `app/api/auth/{login,logout,signup}` routes — Auth.js's own `signIn()` is

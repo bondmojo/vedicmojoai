@@ -118,6 +118,11 @@ model User {
   email        String    @unique
   passwordHash String
   name         String?
+  // The user's default calculation system for new charts, chosen on /account:
+  // { planetaryModel, ayanamsa: { id, adjustmentArcseconds } }, validated by
+  // lib/calculation-system.ts against the supported presets. Null means the
+  // app default (Drik + Lahiri). Saved charts keep their own settings.
+  defaultCalculationSystem Json?
   createdAt    DateTime  @default(now()) @db.Timestamptz
   updatedAt    DateTime  @updatedAt @db.Timestamptz
 
