@@ -3,7 +3,8 @@
  */
 
 import type { BirthInput, ComputedChart } from './types'
-import { CalculationFeatureUnsupportedError, calculationSettingsSnapshot, describeCalculationSettings } from './profiles'
+import { calculationSettingsSnapshot } from './profiles'
+import { computeSunrisePoints } from './sunrisePoints'
 import { bindAstronomyForBirthInput } from './astronomy'
 import { resolveExternalSunriseReferences } from './sunrise'
 import { parseBirthTime } from './time'
@@ -137,18 +138,6 @@ export function computeFullChart(input: BirthInput, options: FullChartOptions = 
   const sunriseMode = input.sunriseMode ?? 'precise'
   const { resolved, astronomy } = bindAstronomyForBirthInput(input)
   const preset = resolved.preset
-  if (astronomy.capabilities.sunriseEvents !== 'swiss_rise') {
-    // The model owns its sunrise/sunset events; the natal derivation for such a
-    // model lands with the model-neutral sunrise points (Task 4). Until then it
-    // fails closed instead of reaching the Swiss sunrise below.
-    throw new CalculationFeatureUnsupportedError(
-      'natal_chart',
-      'PROFILE_FEATURE_UNSUPPORTED',
-      resolved.settings,
-      `${describeCalculationSettings(resolved.settings).system}: the natal chart is not available yet.`
-    )
-  }
-
   // Step 1: Julian Day (UT)
   const julianDay = astronomy.julianDayFromCivil(input)
 
@@ -160,6 +149,23 @@ export function computeFullChart(input: BirthInput, options: FullChartOptions = 
 
   // Step 4: Planetary positions
   const planets = astronomy.planetsAt(julianDay, ascendant.signNumber)
+
+  // Step 4b: Sunrise-based points from the model-neutral rules (memo §11.2)
+  // when the bound model owns its sunrise/sunset events (SSS: the §11.1 event
+  // search). No Swiss sunrise is consulted on this path. Drik keeps its legacy
+  // sunrise path and formulas below, unchanged (requirements 1.4, 4.2).
+  const modelNeutralPoints = astronomy.capabilities.sunrisePoints === 'model_neutral'
+  const dayEvents = modelNeutralPoints ? astronomy.dayEvents(julianDay) : undefined
+  const sunrisePoints = dayEvents && computeSunrisePoints({
+    birthJulianDayUt: julianDay,
+    events: dayEvents,
+    timezoneHoursEast: input.timezone,
+    sunAtSunrise: astronomy.longitudeAt(dayEvents.sunrise, 'Sun').longitude,
+    natalSun: planets.find((p) => p.planet === 'Sun')!.longitude,
+    moon: planets.find((p) => p.planet === 'Moon')!.longitude,
+    rahu: planets.find((p) => p.planet === 'Rahu')!.longitude,
+    lagnaAt: (jd) => astronomy.ascendantAt(jd).longitude,
+  })
 
   // Step 5: Nakshatras — EXACTLY one entry per graha (9 entries). Everything
   // downstream that reasons about planet-to-planet nakshatra geometry
@@ -192,7 +198,8 @@ export function computeFullChart(input: BirthInput, options: FullChartOptions = 
     ascendant.signNumber,
     ascendant.longitude,
     birthDateLocal,
-    birthTimeSeconds
+    birthTimeSeconds,
+    sunrisePoints && { gulika: sunrisePoints.gulika, mandi: sunrisePoints.mandi }
   )
 
   // Step 10: Special Lagnas
@@ -205,42 +212,74 @@ export function computeFullChart(input: BirthInput, options: FullChartOptions = 
   const akInD9 = d9Chart?.planets.find((p) => p.planet === ak?.planet)
   const d9AKSignNumber = akInD9?.signNumber ?? d9LagnaSignNumber
 
-  // The sunrise module returns only retained external instants. The selected
-  // provider, not the native sunrise bridge, supplies every sidereal Sun value.
-  const sunriseReferences = resolveExternalSunriseReferences({
-    julianDay,
-    latitude: input.latitude,
-    longitude: input.longitude,
-    timezone: input.timezone,
-    sunriseMode,
-  })
-  const sunriseJulianDay = sunriseReferences.selected.sunriseJulianDay
-  const sunriseFallback = sunriseReferences.selected.sunriseFallback
-  const sunLongitudeAtSunrise = astronomy.longitudeAt(sunriseJulianDay, 'Sun').longitude
-  let elapsedHoursSinceSunrise = (julianDay - sunriseJulianDay) * 24
-  // Preserves the Drik/JHora pre-06:00 result: legacy mode intentionally keeps
-  // same-day 06:00 as its raw anchor, then represents it as the prior civil-day
-  // elapsed interval. The SSS profile cannot select this mode.
-  if (elapsedHoursSinceSunrise < 0) elapsedHoursSinceSunrise += 24
+  let sunriseJulianDay: number
+  let sunriseFallback: boolean
+  let specialLagnas: ReturnType<typeof computeSpecialLagnas>
+  if (sunrisePoints && dayEvents) {
+    // Model-owned events: the Vedic day starts at the sunrise before the birth,
+    // so the elapsed time is never negative and never gets +24 h.
+    sunriseJulianDay = dayEvents.sunrise
+    sunriseFallback = false
+    const sunAtSunrise = astronomy.longitudeAt(dayEvents.sunrise, 'Sun').longitude
+    specialLagnas = computeSpecialLagnas({
+      planets,
+      lagnaSignNumber: ascendant.signNumber,
+      lagnaLongitude: ascendant.longitude,
+      sunLongitudeAtSunrise: sunAtSunrise,
+      elapsedHoursSinceSunrise: sunrisePoints.hoursSinceSunrise,
+      sunLongitudeAtPreciseSunrise: sunAtSunrise,
+      elapsedHoursFromPreciseSunrise: sunrisePoints.hoursSinceSunrise,
+      d9AKSignNumber,
+      modelNeutral: {
+        horaLagna: sunrisePoints.horaLagna,
+        ghatiLagna: sunrisePoints.ghatiLagna,
+        bhavaLagna: sunrisePoints.bhavaLagna,
+        vighatiLagna: sunrisePoints.vighatiLagna,
+        pranapada: sunrisePoints.pranapada,
+        bhriguBindu: sunrisePoints.bhriguBindu,
+      },
+    })
+  } else {
+    // The sunrise module returns only retained external instants. The selected
+    // provider, not the native sunrise bridge, supplies every sidereal Sun value.
+    const sunriseReferences = resolveExternalSunriseReferences({
+      julianDay,
+      latitude: input.latitude,
+      longitude: input.longitude,
+      timezone: input.timezone,
+      sunriseMode,
+    })
+    const drikSunriseJulianDay = sunriseReferences.selected.sunriseJulianDay
+    const drikSunriseFallback = sunriseReferences.selected.sunriseFallback
+    const sunLongitudeAtSunrise = astronomy.longitudeAt(drikSunriseJulianDay, 'Sun').longitude
+    let elapsedHoursSinceSunrise = (julianDay - drikSunriseJulianDay) * 24
+    // Preserves the Drik/JHora pre-06:00 result: legacy mode intentionally keeps
+    // same-day 06:00 as its raw anchor, then represents it as the prior civil-day
+    // elapsed interval. The SSS profile cannot select this mode.
+    if (elapsedHoursSinceSunrise < 0) elapsedHoursSinceSunrise += 24
 
-  // Ghati Lagna always needs the precise astronomical sunrise regardless of
-  // sunriseMode. In JHora mode the precise external instant is separate, but
-  // its Sun longitude still comes from the active provider.
-  const preciseSunriseJulianDay = sunriseReferences.precise.sunriseJulianDay
-  const sunLongitudeAtPreciseSunrise = astronomy.longitudeAt(preciseSunriseJulianDay, 'Sun').longitude
-  let elapsedHoursFromPreciseSunrise = (julianDay - preciseSunriseJulianDay) * 24
-  if (elapsedHoursFromPreciseSunrise < 0) elapsedHoursFromPreciseSunrise += 24
+    // Ghati Lagna always needs the precise astronomical sunrise regardless of
+    // sunriseMode. In JHora mode the precise external instant is separate, but
+    // its Sun longitude still comes from the active provider.
+    const preciseSunriseJulianDay = sunriseReferences.precise.sunriseJulianDay
+    const sunLongitudeAtPreciseSunrise = astronomy.longitudeAt(preciseSunriseJulianDay, 'Sun').longitude
+    let elapsedHoursFromPreciseSunrise = (julianDay - preciseSunriseJulianDay) * 24
+    if (elapsedHoursFromPreciseSunrise < 0) elapsedHoursFromPreciseSunrise += 24
 
-  const specialLagnas = computeSpecialLagnas({
-    planets,
-    lagnaSignNumber: ascendant.signNumber,
-    lagnaLongitude: ascendant.longitude,
-    sunLongitudeAtSunrise,
-    elapsedHoursSinceSunrise,
-    sunLongitudeAtPreciseSunrise,
-    elapsedHoursFromPreciseSunrise,
-    d9AKSignNumber,
-  })
+    specialLagnas = computeSpecialLagnas({
+      planets,
+      lagnaSignNumber: ascendant.signNumber,
+      lagnaLongitude: ascendant.longitude,
+      sunLongitudeAtSunrise,
+      elapsedHoursSinceSunrise,
+      sunLongitudeAtPreciseSunrise,
+      elapsedHoursFromPreciseSunrise,
+      d9AKSignNumber,
+    })
+
+    sunriseJulianDay = drikSunriseJulianDay
+    sunriseFallback = drikSunriseFallback
+  }
 
   // Step 11: Arudha Padas
   const arudhaPadas = computeArudhaPadas(ascendant.signNumber, planets)
@@ -322,8 +361,11 @@ export function computeFullChart(input: BirthInput, options: FullChartOptions = 
   const localSunriseJD = sunriseJulianDay + input.timezone / 24
   const sunriseDayFraction = (((localSunriseJD + 0.5) % 1) + 1) % 1
   const sunriseSeconds = Math.round(sunriseDayFraction * 86400)
-  // APPROX: half-day day-length assumption (sunset = sunrise + 12h).
-  const sunsetSeconds = sunriseSeconds + 43200
+  // Drik APPROX: half-day day-length assumption (sunset = sunrise + 12h).
+  // A model with sunrise/sunset events uses its sunset event instead.
+  const sunsetSeconds = dayEvents
+    ? Math.round(((((dayEvents.sunset + input.timezone / 24 + 0.5) % 1) + 1) % 1) * 86400)
+    : sunriseSeconds + 43200
 
   const relationships = computeRelationshipGeometry(
     planets,
@@ -369,6 +411,15 @@ export function computeFullChart(input: BirthInput, options: FullChartOptions = 
     waxingMoon,
     relationships.combustion // FIX-F: same single combustion source
   )
+
+  // Shadbala / Bhava Bala run their existing algorithms on the model's inputs
+  // (positions, numeric speeds, śīghra flags, sunrise/sunset events). Where
+  // the model's strength rules are untraced against JHora the results say so
+  // (requirements 4.6); Drik output carries no label.
+  if (astronomy.capabilities.strengthsJhoraVerification === 'unverified') {
+    shadbala.jhoraVerification = 'unverified'
+    bhavaBala.jhoraVerification = 'unverified'
+  }
 
   // Step 15: Named-yoga catalogue (deterministic, no LLM) — runs after relationships
   // so it can consume houseLords/aspects/conjunctions/mutualReception/combustion as
@@ -417,5 +468,15 @@ export function computeFullChart(input: BirthInput, options: FullChartOptions = 
     computedJaimini,
     bhavaBala,
     yogas,
+    ...(astronomy.capabilities.kundaLagna
+      ? {}
+      : {
+          unsupportedPoints: [{
+            name: 'Kunda Lagna',
+            abbr: 'KL',
+            reason: 'Kunda Lagna has no traced rule for this planetary model (memo §11.3); it is omitted rather than copied from Ghati Lagna.',
+          }],
+        }),
+    ...(dayEvents ? { dayEvents: { ...dayEvents } } : {}),
   }
 }

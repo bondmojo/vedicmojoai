@@ -74,14 +74,27 @@ beforeEach(() => {
 })
 
 describe('HTTP routes fail closed for SSS settings', () => {
-  it('POST /api/compute: the SSS natal chart is not available yet → typed 422, no Drik chart', async () => {
+  it('POST /api/compute: SSS natal chart, but Vimshottari and Chara Dasha are typed unsupported entries — never YEAR_DAYS', async () => {
     const response = await computePost(request('http://localhost/api/compute', { ...MOJO_BIRTH, calculationProfile: SSS }))
-    expect(response.status).toBe(422)
-    expect(await response.json()).toMatchObject({
-      code: 'PROFILE_FEATURE_UNSUPPORTED',
-      feature: 'natal_chart',
-      calculationProfile: SSS,
-    })
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body.chart.calculationProfile).toBe(SSS)
+    expect(body.chart.calculationSettings.settings.planetaryModel).toBe('sss_makaranda')
+    expect(body.dashaTree).toBeNull()
+    expect(body.charaDasha).toBeNull()
+    expect(body.unsupportedFeatures).toEqual([
+      expect.objectContaining({ feature: 'vimshottari', code: 'PROFILE_FEATURE_UNSUPPORTED', calculationProfile: SSS }),
+      expect.objectContaining({ feature: 'chara_dasha', code: 'PROFILE_TEMPORAL_CONVENTION_UNRESOLVED', calculationProfile: SSS }),
+    ])
+  })
+
+  it('POST /api/compute: Drik responses carry no unsupportedFeatures field', async () => {
+    const response = await computePost(request('http://localhost/api/compute', { ...MOJO_BIRTH }))
+    const body = await response.json()
+    expect(response.status).toBe(200)
+    expect(body.dashaTree.mahadashas).toHaveLength(9)
+    expect(body.charaDasha).not.toBeNull()
+    expect('unsupportedFeatures' in body).toBe(false)
   })
 
   it('POST /api/compute/varshaphal: 422 PROFILE_TEMPORAL_CONVENTION_UNRESOLVED and the Drik Varshaphal never runs', async () => {
@@ -196,7 +209,6 @@ describe('MCP tools return structured unsupported results for SSS', () => {
     ['compute_varshaphal', '/api/compute/varshaphal', 'PROFILE_TEMPORAL_CONVENTION_UNRESOLVED', 'varshaphal', { ...MOJO_BIRTH, calculationProfile: SSS, varshaYear: 2026 }],
     ['get_gochar', '/api/gochar', 'PROFILE_FEATURE_UNSUPPORTED', 'gochar_range', { birthData: { ...MOJO_BIRTH, calculationProfile: SSS }, dateFrom: '2024-01-01', dateTo: '2024-02-01' }],
     ['get_timeline_periods', '/api/timeline', 'PROFILE_FRACTIONAL_DASHA_UNVALIDATED', 'timeline', { chartId: CHART_ID, dateFrom: '2024-01-01', dateTo: '2025-01-01', category: 'career' }],
-    ['compute_chart', '/api/compute', 'PROFILE_FEATURE_UNSUPPORTED', 'natal_chart', { ...MOJO_BIRTH, calculationProfile: SSS }],
   ])('%s turns the route 422 into a structured unsupported result', async (tool, route, code, feature, input) => {
     const tools = mcpHarness(async (path) => {
       expect(path).toBe(route)

@@ -155,6 +155,16 @@ function placeToPersist(
   return persistedPlaceFromSelection(selectedPlace, { expectedPlaceId: form.placeId })
 }
 
+/**
+ * True when POST /api/compute reported `feature` as unsupported for the
+ * chart's calculation settings (requirements 4.5): its tab renders an
+ * unavailable state instead of any value.
+ */
+function isUnsupported(result: unknown, feature: string): boolean {
+  const entries = (result as { unsupportedFeatures?: Array<{ feature?: unknown }> } | null)?.unsupportedFeatures
+  return Array.isArray(entries) && entries.some((entry) => entry?.feature === feature)
+}
+
 export default function ComputePage() {
   const router = useRouter()
   const [form, setForm] = useState<ComputeForm>({
@@ -782,7 +792,7 @@ export default function ComputePage() {
             )}
             {activeTab === 'dasha' && (
               <SectionBoundary section="Dasha (Vimshottari)">
-                {resultBirthData ? (
+                {resultBirthData && !isUnsupported(result, 'vimshottari') ? (
                   <DashaTimeline
                     dashaTree={result.dashaTree}
                     gocharSource={{ kind: 'unsaved', birthData: resultBirthData }}
@@ -794,7 +804,11 @@ export default function ComputePage() {
             )}
             {activeTab === 'charadasha' && (
               <SectionBoundary section="Chara Dasha">
-                <CharaDashaView charaDasha={result.charaDasha} />
+                {isUnsupported(result, 'chara_dasha') ? (
+                  <SectionUnavailable section="Chara Dasha" />
+                ) : (
+                  <CharaDashaView charaDasha={result.charaDasha} />
+                )}
               </SectionBoundary>
             )}
             {activeTab === 'transits' && (

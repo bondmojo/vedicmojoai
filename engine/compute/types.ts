@@ -362,6 +362,11 @@ export interface ShadbalResult {
   planets: ShadbalPlanet[]
   strengthRanking: { rank: number; planet: string; ratio: number }[]
   computedAt: string
+  /**
+   * Present when the planetary model's Shadbala rules are untraced against
+   * JHora (SSS: requirements 4.6). Absent for Drik.
+   */
+  jhoraVerification?: 'unverified'
 }
 
 // ─── Relationship Geometry (1D) ──────────────────────────────────────
@@ -601,6 +606,8 @@ export interface BhavaBalaHouse {
 export interface BhavaBalaResult {
   houses: BhavaBalaHouse[]
   computedAt: string
+  /** See ShadbalResult.jhoraVerification. */
+  jhoraVerification?: 'unverified'
 }
 
 // ─── Varshaphal (Tajika annual solar-return chart) ───────────────────
@@ -831,6 +838,13 @@ export interface ComputedChart {
   bhavaBala: BhavaBalaResult
   /** Deterministic named-yoga catalogue (engine/compute/yogas.ts). */
   yogas: Yoga[]
+  /**
+   * Points the planetary model cannot compute, with the reason (e.g. SSS
+   * Kunda Lagna, untraced). Absent when every point is supported (Drik).
+   */
+  unsupportedPoints?: Array<{ name: string; abbr: string; reason: string }>
+  /** The Vedic day's sunrise/sunset events (UT JD) when the model owns them (SSS). */
+  dayEvents?: { sunrise: number; sunset: number; nextSunrise: number }
 }
 
 // ─── Chara Dasha (Jaimini rasi dasha) ────────────────────────────────

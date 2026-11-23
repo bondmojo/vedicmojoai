@@ -183,19 +183,32 @@ function computeGulika(
  * @param lagnaLongitude - Sidereal ascendant longitude
  * @param birthDate - Birth date (used to determine weekday)
  * @param birthTimeSeconds - Birth time in seconds from midnight (local)
+ * @param modelNeutralGulikaMandi - Gulika/Mandi from the model-neutral
+ *   `sunrisePoints.ts` rule (the Lagna at the start/middle of Saturn's eighth,
+ *   memo §11.2). Absent for Drik, which keeps the approximation below.
  */
 export function computeUpagrahas(
   planets: PlanetPosition[],
   lagnaSignNumber: number,
   lagnaLongitude: number,
   birthDate: Date,
-  birthTimeSeconds: number
+  birthTimeSeconds: number,
+  modelNeutralGulikaMandi?: { gulika: number; mandi: number }
 ): Upagraha[] {
   const sun = planets.find((p) => p.planet === 'Sun')
   if (!sun) return []
 
   // Solar-derived upagrahas
   const solarUpagrahas = computeSolarUpagrahas(sun.longitude, lagnaSignNumber)
+
+  if (modelNeutralGulikaMandi) {
+    const { gulika, mandi } = modelNeutralGulikaMandi
+    return [
+      ...solarUpagrahas,
+      { name: 'Gulika', abbr: 'Gu', longitude: gulika, ...longToPlacement(gulika, lagnaSignNumber) },
+      { name: 'Mandi', abbr: 'Ma', longitude: mandi, ...longToPlacement(mandi, lagnaSignNumber) },
+    ]
+  }
 
   // Weekday (0=Sun ... 6=Sat)
   const weekday = birthDate.getDay()

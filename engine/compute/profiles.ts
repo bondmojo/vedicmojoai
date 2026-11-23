@@ -465,7 +465,6 @@ export function calculationSettingsSnapshot(
 
 /** Features that consult the bound model's capabilities before computing. */
 export type CalculationFeature =
-  | 'natal_chart'
   | 'vimshottari'
   | 'vimshottari_subperiods'
   | 'chara_dasha'

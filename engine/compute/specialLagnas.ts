@@ -320,6 +320,21 @@ export interface SpecialLagnaInput {
   elapsedHoursFromPreciseSunrise: number
   /** Atmakaraka sign in D9 (for Karakamsa) */
   d9AKSignNumber: number
+  /**
+   * Sunrise-based points from the model-neutral `sunrisePoints.ts` rules
+   * (memo §11.2). When present (the bound model declares
+   * `sunrisePoints: 'model_neutral'`), they replace the legacy Drik formulas
+   * for those points, Kunda Lagna is omitted (untraced) and Vighati Lagna is
+   * added. Absent for Drik, whose output is unchanged.
+   */
+  modelNeutral?: {
+    horaLagna: number
+    ghatiLagna: number
+    bhavaLagna: number
+    vighatiLagna: number
+    pranapada: number
+    bhriguBindu: number
+  }
 }
 
 /**
@@ -335,24 +350,42 @@ export function computeSpecialLagnas(input: SpecialLagnaInput): SpecialLagna[] {
     sunLongitudeAtPreciseSunrise,
     elapsedHoursFromPreciseSunrise,
     d9AKSignNumber,
+    modelNeutral,
   } = input
 
   const sunLon  = getPlanetLongitude(planets, 'Sun')
   const moonLon = getPlanetLongitude(planets, 'Moon')
   const rahuLon = getPlanetLongitude(planets, 'Rahu')
 
-  const horaLon    = computeHoraLagna(sunLongitudeAtSunrise, elapsedHoursSinceSunrise)
-  const bhavaLon   = computeBhavaLagna(sunLongitudeAtSunrise, elapsedHoursSinceSunrise)
+  const horaLon    = modelNeutral?.horaLagna ?? computeHoraLagna(sunLongitudeAtSunrise, elapsedHoursSinceSunrise)
+  const bhavaLon   = modelNeutral?.bhavaLagna ?? computeBhavaLagna(sunLongitudeAtSunrise, elapsedHoursSinceSunrise)
   // GL always uses precise sunrise — JHora does not apply the 6 AM convention to GL.
-  const ghatiLon   = computeGhatiLagna(sunLongitudeAtPreciseSunrise, elapsedHoursFromPreciseSunrise)
+  const ghatiLon   = modelNeutral?.ghatiLagna ?? computeGhatiLagna(sunLongitudeAtPreciseSunrise, elapsedHoursFromPreciseSunrise)
   const sreeLon    = computeSreeLagna(lagnaLongitude, moonLon)
   const horaLagnaSignNumber = longToSignInfo(horaLon).signNumber
   const varnadaLon = computeVarnadaLagna(lagnaSignNumber, horaLagnaSignNumber)
   const induLon    = computeInduLagna(planets, lagnaSignNumber)
   const kundaLon   = computeKundaLagna(ghatiLon)
-  const bblLon     = computeBhriguBindu(rahuLon, moonLon)
+  const bblLon     = modelNeutral?.bhriguBindu ?? computeBhriguBindu(rahuLon, moonLon)
   const karakamsaLon = computeKarakamsa(d9AKSignNumber)
-  const pranaLon   = computePranapadaLagna(sunLon, elapsedHoursSinceSunrise)
+  const pranaLon   = modelNeutral?.pranapada ?? computePranapadaLagna(sunLon, elapsedHoursSinceSunrise)
+
+  if (modelNeutral) {
+    // Kunda Lagna is untraced for this model and omitted, never a copy of
+    // Ghati Lagna; ComputedChart.unsupportedPoints states the reason.
+    return [
+      makeSpecialLagna('Hora Lagna',     'HL',  horaLon,       lagnaSignNumber),
+      makeSpecialLagna('Ghati Lagna',    'GL',  ghatiLon,      lagnaSignNumber),
+      makeSpecialLagna('Bhava Lagna',    'BL',  bhavaLon,      lagnaSignNumber),
+      makeSpecialLagna('Sree Lagna',     'SL',  sreeLon,       lagnaSignNumber),
+      makeSpecialLagna('Varnada Lagna',  'VL',  varnadaLon,    lagnaSignNumber),
+      makeSpecialLagna('Indu Lagna',     'IL',  induLon,       lagnaSignNumber),
+      makeSpecialLagna('Bhrigu Bindu',   'BBL', bblLon,        lagnaSignNumber),
+      makeSpecialLagna('Karakamsa',      'KS',  karakamsaLon,  lagnaSignNumber),
+      makeSpecialLagna('Prana Lagna',    'PL',  pranaLon,      lagnaSignNumber),
+      makeSpecialLagna('Vighati Lagna',  'VGL', modelNeutral.vighatiLagna, lagnaSignNumber),
+    ]
+  }
 
   // Note: Upapada Lagna (UL) is intentionally NOT emitted here — it is the
   // Arudha of the 12th house (A12) and is already produced by computeArudhaPadas
