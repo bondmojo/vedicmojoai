@@ -159,8 +159,9 @@ the only formula source for SSS code.
 
 They reproduce the India/Mojo fixtures to 0.01″, with dasha boundaries within
 ±2 s; sunrise-based points also match within 0.01″, but only with JHora's
-sunrise search emulated exactly (memo §11.1). `sss-implementation-review-2026-11-22.md`,
-in the same folder, records how the existing SSS spec and code compared with JHora.
+sunrise search emulated exactly (memo §11.1) — which the code does.
+`sss-implementation-review-2026-11-22.md`, in the same folder, records how the
+existing SSS spec and code compared with JHora.
 
 **Settings, presets and bound models (Task 3.0).** A calculation is a settings
 record of independent axes (`engine/compute/profiles.ts`): planetary model,
@@ -194,13 +195,13 @@ basis → strategy); `engine/compute/zodiac.ts` (pure helpers moved out of
   a separate Drik review.
 
 **Results.** Memo §12 scalars bit-identical; Lagna + nine grahas within 0.005″
-for India and Mojo with JHora's retrograde flags; every MD/AD/PD boundary within
-±2 s (AD/PD validated, so SSS trees carry `fractionalDashaStatus: 'complete'`).
-**Reported gaps:** Mojo Bhava/Hora/Ghati/Vighati Lagna and Pranapada miss 0.1″
-(JHora's untraced ~6.2 ms event-search landing, memo §11.3); Indu/Varnada match
-by sign only (memo gives no degree rule); the fixture's Mojo Rahu pada contradicts
-its own longitude. Kunda Lagna is omitted for SSS; Chara Dasha and Varshaphal are
-422 `PROFILE_TEMPORAL_CONVENTION_UNRESOLVED`; Gochar range, timeline and Duration
+for India and Mojo with JHora's retrograde flags and padas; every MD/AD/PD
+boundary within ±2 s (AD/PD validated, so SSS trees carry
+`fractionalDashaStatus: 'complete'`); every fixture point within 0.01″ (the
+sunrise-based ones through the traced §11.1 search, max 0.0074″);
+`sss:compare-pvr` has no failing check for either chart. Kunda Lagna is omitted
+for SSS; Chara Dasha and Varshaphal are 422
+`PROFILE_TEMPORAL_CONVENTION_UNRESOLVED`; Gochar range, timeline and Duration
 Analysis are 422 `PROFILE_FEATURE_UNSUPPORTED`; Shadbala/Bhava Bala carry
 `jhoraVerification: 'unverified'`.
 

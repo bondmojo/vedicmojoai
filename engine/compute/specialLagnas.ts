@@ -325,7 +325,9 @@ export interface SpecialLagnaInput {
    * (memo §11.2). When present (the bound model declares
    * `sunrisePoints: 'model_neutral'`), they replace the legacy Drik formulas
    * for those points, Kunda Lagna is omitted (untraced) and Vighati Lagna is
-   * added. Absent for Drik, whose output is unchanged.
+   * added. Indu and Varnada Lagna then also follow memo §11.2: the sign from
+   * their usual rule, with the Moon's (Indu) or the Lagna's (Varnada) degree
+   * within the sign. Absent for Drik, whose output is unchanged.
    */
   modelNeutral?: {
     horaLagna: number
@@ -371,6 +373,10 @@ export function computeSpecialLagnas(input: SpecialLagnaInput): SpecialLagna[] {
   const pranaLon   = modelNeutral?.pranapada ?? computePranapadaLagna(sunLon, elapsedHoursSinceSunrise)
 
   if (modelNeutral) {
+    // memo §11.2: Indu keeps the Moon's degree within its sign, Varnada the
+    // Lagna's. The signs are the usual rules above (sign starts).
+    const induWithDegree = induLon + (normLong(moonLon) % 30)
+    const varnadaWithDegree = varnadaLon + (normLong(lagnaLongitude) % 30)
     // Kunda Lagna is untraced for this model and omitted, never a copy of
     // Ghati Lagna; ComputedChart.unsupportedPoints states the reason.
     return [
@@ -378,8 +384,8 @@ export function computeSpecialLagnas(input: SpecialLagnaInput): SpecialLagna[] {
       makeSpecialLagna('Ghati Lagna',    'GL',  ghatiLon,      lagnaSignNumber),
       makeSpecialLagna('Bhava Lagna',    'BL',  bhavaLon,      lagnaSignNumber),
       makeSpecialLagna('Sree Lagna',     'SL',  sreeLon,       lagnaSignNumber),
-      makeSpecialLagna('Varnada Lagna',  'VL',  varnadaLon,    lagnaSignNumber),
-      makeSpecialLagna('Indu Lagna',     'IL',  induLon,       lagnaSignNumber),
+      makeSpecialLagna('Varnada Lagna',  'VL',  varnadaWithDegree, lagnaSignNumber),
+      makeSpecialLagna('Indu Lagna',     'IL',  induWithDegree,    lagnaSignNumber),
       makeSpecialLagna('Bhrigu Bindu',   'BBL', bblLon,        lagnaSignNumber),
       makeSpecialLagna('Karakamsa',      'KS',  karakamsaLon,  lagnaSignNumber),
       makeSpecialLagna('Prana Lagna',    'PL',  pranaLon,      lagnaSignNumber),

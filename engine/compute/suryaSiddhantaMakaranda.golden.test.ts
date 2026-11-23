@@ -42,15 +42,6 @@ const nakshatraKey = (name: string): string => {
   return NAKSHATRA_ALIASES[token] ?? token
 }
 
-/**
- * Transcribed padas that contradict the fixture's own transcribed longitude.
- * Fixtures are read-only, so the inconsistency is pinned and reported here:
- * Mojo Rahu is transcribed as Taurus 15°28′31.31″ (45.4754°), which is Rohini
- * pada 2 (43°20′–46°40′), but its pada is transcribed as 3. Its Ketu
- * (Anuradha 4) is consistent with forward pada counting.
- */
-const FIXTURE_PADA_INCONSISTENCIES = ['mojo:Rahu']
-
 function expectNatalGolden(fixture: SssFixture): string[] {
   const padaInconsistencies: string[] = []
   const astronomy = sssPlanetaryModel.bind(SURYA_SIDDHANTA_MAKARANDA_V1.settings, {
@@ -109,7 +100,7 @@ describe('Sri Surya Siddhanta — Generalized Makaranda JHora goldens', () => {
     expect(expectNatalGolden(india)).toEqual([])
   })
   it('Requirement 8.4 / Task 3.5: matches Mojo natal Lagna and nine grahas, nakshatra/pada and retrograde flags within 0.01 arcsecond', () => {
-    expect(expectNatalGolden(mojo)).toEqual(FIXTURE_PADA_INCONSISTENCIES)
+    expect(expectNatalGolden(mojo)).toEqual([])
   })
   it('Requirement 8.5 / Task 5.3: JHora year-type-3 search reproduces every India/Mojo MD boundary within 2 seconds when seeded with the fixture balance', () => {
     // Seeded: anchor the solar-year calendar at the fixture's displayed first

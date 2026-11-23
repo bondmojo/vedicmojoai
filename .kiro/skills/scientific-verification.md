@@ -132,12 +132,10 @@ verification failure patterns from Tasks 1–2.
 
 ## 12. SSS implementation status (2026-11-23)
 
-- The production SSS model passes the natal (0.01″) and dasha (±2 s) gates for
-  India and Mojo. `engine/compute/verification/sssFixtureCandidate.test.ts`
-  pins the only failing harness checks to the reported gaps (Mojo sunrise-based
-  points — untraced event-search landing; Indu/Varnada degree rule — not in the
-  memo; Mojo Rahu pada — fixture inconsistency). A new failure there is a
-  regression; a gap closes only with a traced rule, never a wider tolerance.
-- Known gaps use `it.fails` (expected failure) so a future fix is noticed.
+- The production SSS model passes every comparable harness check for India and
+  Mojo: natal and all points at 0.01″ (sunrise-based points through the traced
+  memo §11.1 search, reproducing the memo §11.2 residuals), dashas at ±2 s.
+  `engine/compute/verification/sssFixtureCandidate.test.ts` requires zero
+  failing checks; a failure there is a regression. A gap closes only with a
+  traced rule, never a wider tolerance.
 - Export a candidate with `npm run sss:export-candidate -- --fixture india|mojo --out path.json`.
-

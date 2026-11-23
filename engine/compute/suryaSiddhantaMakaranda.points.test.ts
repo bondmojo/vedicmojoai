@@ -3,14 +3,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SURYA_SIDDHANTA_MAKARANDA_FIXTURES, type SssFixture } from './__fixtures__/suryaSiddhantaMakaranda'
 import { computeFullChart } from './index'
 import { revjul } from './astronomy/julianDay'
-import { SSS_SUNRISE_BASED_POINTS, SSS_SUNRISE_POINT_TOLERANCE_ARCSECONDS } from './verification/sssOracleComparison'
+import { SSS_ORACLE_ACCEPTANCE_TOLERANCES } from './verification/sssOracleComparison'
 import type { ComputedChart } from './types'
 
 /**
  * Task 4.2–4.5: the SSS natal derivation through computeFullChart. Expected
  * longitudes are the JHora fixture values; residuals quoted in comments come
- * from memo §11.2. Tolerances: 0.1″ for sunrise-based points, 0.01″ for points
- * from SSS values only (requirements 8.4).
+ * from memo §11.2. Every point is held to 0.01″ (requirements 8.4), the
+ * sunrise-based ones through the traced memo §11.1 search.
  */
 const [INDIA, MOJO] = SURYA_SIDDHANTA_MAKARANDA_FIXTURES
 const SSS = 'surya_siddhanta_makaranda_v1' as const
@@ -41,51 +41,36 @@ function residual(chart: ComputedChart, fixture: SssFixture, name: string): numb
 const india = chartFor(INDIA)
 const mojo = chartFor(MOJO)
 
-describe('SSS sunrise-based points (memo §11.2, tolerance 0.1″)', () => {
-  it.each(['Bhava Lagna', 'Hora Lagna', 'Gulika', 'Mandi'])('India %s within 0.1″', (name) => {
-    expect(Math.abs(residual(india, INDIA, name))).toBeLessThanOrEqual(SSS_SUNRISE_POINT_TOLERANCE_ARCSECONDS)
-  })
+const TOLERANCE = SSS_ORACLE_ACCEPTANCE_TOLERANCES.natalArcseconds
 
-  it.each(['Gulika', 'Mandi'])('Mojo %s within 0.1″', (name) => {
-    expect(Math.abs(residual(mojo, MOJO, name))).toBeLessThanOrEqual(SSS_SUNRISE_POINT_TOLERANCE_ARCSECONDS)
-  })
+/**
+ * memo §11.2 residuals of the traced §11.1 search against the fixtures'
+ * natal-screen values (″). This implementation must reproduce them, not just
+ * stay inside the tolerance.
+ */
+const MEMO_11_2_RESIDUALS: Readonly<Record<'india' | 'mojo', Readonly<Record<string, number>>>> = {
+  india: { 'Bhava Lagna': -0.0007, 'Hora Lagna': -0.0048, Gulika: -0.0016, Mandi: 0.0036 },
+  mojo: {
+    'Bhava Lagna': 0.0064,
+    'Hora Lagna': 0.0074,
+    'Ghati Lagna': 0.0004,
+    'Vighati Lagna': -0.0046,
+    Pranapada: -0.0024,
+    Gulika: 0.0002,
+    Mandi: 0.0051,
+  },
+}
 
-  /**
-   * KNOWN GAP (memo §11.3): JHora's event-search start, step and tolerance in
-   * sunrise mode are untraced. JHora lands ~6.2 ms after the exact root for
-   * Mojo; this implementation converges to the root (sssEvents.ts). These
-   * points therefore keep the memo's exact-root residuals, which exceed 0.1″
-   * for the fast-moving points. Not tuned; reported.
-   */
-  it.fails.each(['Bhava Lagna', 'Hora Lagna', 'Ghati Lagna', 'Vighati Lagna', 'Pranapada'])(
-    'Mojo %s within 0.1″ — blocked by the untraced search landing offset',
-    (name) => {
-      expect(Math.abs(residual(mojo, MOJO, name))).toBeLessThanOrEqual(SSS_SUNRISE_POINT_TOLERANCE_ARCSECONDS)
-    }
-  )
+describe('SSS sunrise-based points (memo §11.1–§11.2, tolerance 0.01″)', () => {
+  for (const [fixture, chart] of [[INDIA, india], [MOJO, mojo]] as const) {
+    it.each(Object.keys(MEMO_11_2_RESIDUALS[fixture.id]))(`${fixture.id} %s within 0.01″ and equal to the memo §11.2 residual`, (name) => {
+      const delta = residual(chart, fixture, name)
+      expect(Math.abs(delta)).toBeLessThanOrEqual(TOLERANCE)
+      expect(Math.abs(delta - MEMO_11_2_RESIDUALS[fixture.id][name]), `${name}: ${delta.toFixed(4)}″`).toBeLessThan(0.0005)
+    })
+  }
 
-  it('Mojo residuals equal memo §11.2’s exact-root residuals (the rules are right; only the landing offset differs)', () => {
-    const memoExactRoot: Record<string, number> = {
-      'Bhava Lagna': 0.09,
-      'Hora Lagna': 0.19,
-      'Ghati Lagna': 0.48,
-      'Vighati Lagna': 1.90,
-      Pranapada: 1.91,
-      Gulika: 0.10,
-      Mandi: 0.09,
-    }
-    for (const [name, expected] of Object.entries(memoExactRoot)) {
-      expect(Math.abs(Math.abs(residual(mojo, MOJO, name)) - expected), name).toBeLessThan(0.02)
-    }
-  })
-
-  it('every sunrise-based fixture point is covered by the 0.1″ tolerance set', () => {
-    for (const name of ['Bhava Lagna', 'Hora Lagna', 'Ghati Lagna', 'Vighati Lagna', 'Pranapada', 'Gulika', 'Mandi']) {
-      expect(SSS_SUNRISE_BASED_POINTS.has(name)).toBe(true)
-    }
-  })
-
-  it('India (a 00:00 birth) anchors to the previous day’s sunrise, with no +24 h recovery', () => {
+  it('India (a 00:00 birth) anchors to the previous day\u2019s sunrise, with no +24 h recovery', () => {
     const sunrise = india.dayEvents!.sunrise
     const local = revjul(sunrise + 5.5 / 24)
     expect([local.year, local.month, local.day]).toEqual([1947, 8, 14])
@@ -97,22 +82,20 @@ describe('SSS sunrise-based points (memo §11.2, tolerance 0.1″)', () => {
 })
 
 describe('SSS points from SSS values only (tolerance 0.01″)', () => {
-  it.each(['Dhooma', 'Vyatipata', 'Sree Lagna', 'Bhrigu Bindu'])('Mojo %s within 0.01″', (name) => {
-    expect(Math.abs(residual(mojo, MOJO, name))).toBeLessThanOrEqual(0.01)
+  it.each(['Dhooma', 'Vyatipata', 'Sree Lagna', 'Bhrigu Bindu', 'Indu Lagna', 'Varnada Lagna'])('Mojo %s within 0.01″', (name) => {
+    expect(Math.abs(residual(mojo, MOJO, name))).toBeLessThanOrEqual(TOLERANCE)
   })
 
-  /**
-   * KNOWN GAP: memo §11.2 says Indu and Varnada are computed "as for Drik"
-   * but does not state JHora's degree rule. The app's Drik formulas return the
-   * start of the sign; JHora's display carries a degree within that sign. The
-   * signs match; the longitudes do not. Not inferred from the fixtures; reported.
-   */
-  it.each(['Indu Lagna', 'Varnada Lagna'])('Mojo %s sign matches JHora', (name) => {
-    const expected = MOJO.specialLagnas.find((point) => point.name === name)!.longitude
-    expect(Math.floor(pointLongitude(mojo, name)! / 30)).toBe(Math.floor(expected / 30))
-  })
-  it.fails.each(['Indu Lagna', 'Varnada Lagna'])('Mojo %s within 0.01″ — blocked: degree rule not in the memo', (name) => {
-    expect(Math.abs(residual(mojo, MOJO, name))).toBeLessThanOrEqual(0.01)
+  it('Indu keeps the Moon\u2019s degree and Varnada the Lagna\u2019s, within their usual signs (memo §11.2)', () => {
+    const moon = mojo.planets.find((planet) => planet.planet === 'Moon')!
+    const indu = mojo.specialLagnas.find((point) => point.name === 'Indu Lagna')!
+    const varnada = mojo.specialLagnas.find((point) => point.name === 'Varnada Lagna')!
+    expect(indu.degreeInSign).toBeCloseTo(moon.degreeInSign, 10)
+    expect(varnada.degreeInSign).toBeCloseTo(mojo.lagnaDegreeInSign, 10)
+    // Drik keeps the sign-start rule (requirements 1.4).
+    const drik = computeFullChart({ ...MOJO.birth })
+    expect(drik.specialLagnas.find((point) => point.name === 'Indu Lagna')!.degreeInSign).toBe(0)
+    expect(drik.specialLagnas.find((point) => point.name === 'Varnada Lagna')!.degreeInSign).toBe(0)
   })
 })
 

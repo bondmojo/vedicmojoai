@@ -7,7 +7,7 @@ import { SURYA_SIDDHANTA_MAKARANDA_V1 } from '../profiles'
 import { SssIterationLimitError, bracketSearch, reduceAngle } from './eventSearch'
 import { julday, revjul } from './julianDay'
 import { drikLahiriProvider } from './drikLahiri'
-import { SSS_EVENT_SEARCH_PARAMETERS, sssDayEvents } from './sssEvents'
+import { SSS_EVENT_SEARCH_PARAMETERS, roundTripThroughLocalTime, sssDayEvents, sssEventAngle } from './sssEvents'
 import { sssPlanetaryModel } from './sssModel'
 import {
   N,
@@ -376,9 +376,23 @@ describe('SSS sunrise and sunset events (memo §11.1)', () => {
       expect(events.nextSunrise - events.sunrise).toBeLessThan(1.01)
       for (const [instant, offset] of [[events.sunrise, 0], [events.sunset, 180], [events.nextSunrise, 0]] as const) {
         const ascendant = sssAscendantAt(instant, observerOf(fixture), AYANAMSA)
-        const gap = Math.abs(arcsecondDelta(ascendant.lagna, ascendant.instant.longitudes.Sun + offset))
-        // The later bracket end is within 1e-9 day of the root; the Lagna moves < 0.03″ in that time.
-        expect(gap).toBeLessThan(0.05)
+        const gap = arcsecondDelta(ascendant.lagna, ascendant.instant.longitudes.Sun + offset)
+        // The later end of a 1/15 s bracket: at or just past the root, by less
+        // than the Lagna's motion in 1/15 s (≲ 1.1″).
+        expect(gap).toBeGreaterThanOrEqual(-0.001)
+        expect(gap).toBeLessThan(1.1)
+        // Stored through local date and time (memo §11.1 step 4).
+        expect(instant).toBe(roundTripThroughLocalTime(instant, fixture.birth.timezone))
+      }
+    })
+
+    it(`${fixture.id}: each event is the later end of a ≤ 1/15 s bracket`, () => {
+      const jd = MEMO_12[fixture.id].jd
+      const events = sssDayEvents(jd, observerOf(fixture), AYANAMSA)
+      for (const [instant, kind] of [[events.sunrise, 'sunrise'], [events.sunset, 'sunset'], [events.nextSunrise, 'sunrise']] as const) {
+        expect(sssEventAngle(kind, instant, observerOf(fixture), AYANAMSA)).toBeLessThan(120)
+        expect(sssEventAngle(kind, instant - SSS_EVENT_SEARCH_PARAMETERS.toleranceDays * 1.01, observerOf(fixture), AYANAMSA))
+          .toBeGreaterThan(240)
       }
     })
   }
@@ -387,7 +401,11 @@ describe('SSS sunrise and sunset events (memo §11.1)', () => {
     const events = sssDayEvents(MEMO_12.india.jd, observerOf(INDIA), AYANAMSA)
     const localSunrise = revjul(events.sunrise + 5.5 / 24)
     expect([localSunrise.year, localSunrise.month, localSunrise.day]).toEqual([1947, 8, 14])
-    expect(SSS_EVENT_SEARCH_PARAMETERS.toleranceDays).toBe(1e-9)
+    expect(SSS_EVENT_SEARCH_PARAMETERS).toMatchObject({
+      stepDays: 0.08333333333333333,
+      toleranceDays: 7.716049382716049e-07,
+      sunriseOffsetDegrees: 0,
+    })
   })
 })
 

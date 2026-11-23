@@ -24,23 +24,6 @@ export const SSS_ORACLE_ACCEPTANCE_TOLERANCES = Object.freeze({
   fixedYearDaysDifferentialHours: 60,
 })
 
-/**
- * Sunrise-based points are compared at 0.1″ (requirements 8.4, memo §11.1):
- * JHora's sunrise search lands a few milliseconds after the exact root, and
- * two JHora screens show these points 0.01″ apart. Every other point keeps
- * the 0.01″ natal display gate.
- */
-export const SSS_SUNRISE_POINT_TOLERANCE_ARCSECONDS = 0.1
-export const SSS_SUNRISE_BASED_POINTS: ReadonlySet<string> = new Set([
-  'Bhava Lagna',
-  'Hora Lagna',
-  'Ghati Lagna',
-  'Vighati Lagna',
-  'Pranapada',
-  'Gulika',
-  'Mandi',
-])
-
 export type SssOracleCheckStatus =
   | 'pass'
   | 'fail'
@@ -173,9 +156,11 @@ function longitudeCheck(
   key: string,
   evidence: string,
   expected: number,
-  actual: number | undefined,
-  tolerance: number = SSS_ORACLE_ACCEPTANCE_TOLERANCES.natalArcseconds
+  actual: number | undefined
 ): SssOracleCheck {
+  // Every longitude, sunrise-based points included, uses JHora's 0.01″
+  // display gate (requirements 8.4; memo §11.1–§11.2).
+  const tolerance = SSS_ORACLE_ACCEPTANCE_TOLERANCES.natalArcseconds
   if (actual === undefined) {
     return {
       category,
@@ -334,16 +319,7 @@ function compareNamedLongitudes(
 ): SssOracleCheck[] {
   const actualByName = new Map((actual ?? []).map((point) => [point.name, point]))
   return expected.map((point) =>
-    longitudeCheck(
-      category,
-      `${prefix}.${point.name}.longitude`,
-      evidence,
-      point.longitude,
-      actualByName.get(point.name)?.longitude,
-      SSS_SUNRISE_BASED_POINTS.has(point.name)
-        ? SSS_SUNRISE_POINT_TOLERANCE_ARCSECONDS
-        : SSS_ORACLE_ACCEPTANCE_TOLERANCES.natalArcseconds
-    )
+    longitudeCheck(category, `${prefix}.${point.name}.longitude`, evidence, point.longitude, actualByName.get(point.name)?.longitude)
   )
 }
 

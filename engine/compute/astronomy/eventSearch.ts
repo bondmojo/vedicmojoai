@@ -7,11 +7,10 @@
  * 1/1024, 1/16 probes, falling back to bisection, and returns the **later**
  * end of the final bracket.
  *
- * - §9 (dasha years) uses JHora's traced parameters: step 10 days, stop at a
- *   1-second bracket.
- * - §11.1 (sunrise/sunset events): JHora's start point, step and tolerance in
- *   this mode are untraced (memo §11.3). Callers pass their own documented
- *   choice; see `sssEvents.ts`.
+ * - §9 (dasha years): step back 10 days, stop at a 1-second bracket.
+ * - §11.1 (sunrise/sunset events): 2-hour scan steps, backward for the
+ *   sunrise and forward for the sunset and next sunrise, stop at a 1/15-second
+ *   bracket; see `sssEvents.ts`.
  */
 
 /** Typed failure: a loop reached its cap (requirements 2.7, 8.15). Never a partial value. */
@@ -45,13 +44,15 @@ export function reduceAngle(value: number): number {
 export interface BracketSearchOptions {
   /** Angle function in [0, 360); the event is its wrap through 0. */
   readonly d: (t: number) => number
-  /** A time at or after the wanted event. */
+  /** The scan's starting instant (after the event for a backward scan, before it for a forward one). */
   readonly start: number
-  /** Step back, in days. */
+  /** Scan step, in days (positive). */
   readonly step: number
+  /** Scan direction; memo §9 scans backward, §11.1 both ways. Default backward. */
+  readonly direction?: 'backward' | 'forward'
   /** Stop once |prev − cur| ≤ this, in days. */
   readonly tolerance: number
-  /** Cap on step-back iterations. */
+  /** Cap on scan steps. */
   readonly maxStepBacks: number
   /** Cap on refinement rounds. */
   readonly maxRefinements: number
@@ -71,18 +72,19 @@ export interface BracketSearchResult {
 /** memo §9 steps 5–7, with VedicMojoAI iteration caps. */
 export function bracketSearch(options: BracketSearchOptions): BracketSearchResult {
   const { d, start, step, tolerance, maxStepBacks, maxRefinements, name } = options
+  const signedStep = options.direction === 'forward' ? step : -step
 
-  // Step 5: step back until two samples straddle the wrap.
+  // Step 5: scan until two samples straddle the wrap.
   let cur = start
   let dCur = d(cur)
   let prev = cur
   let dPrev = dCur
   let stepBacks = 0
   while (!straddle(dPrev, dCur)) {
-    if (stepBacks >= maxStepBacks) throw new SssIterationLimitError(`${name} step-back`, maxStepBacks)
+    if (stepBacks >= maxStepBacks) throw new SssIterationLimitError(`${name} scan`, maxStepBacks)
     prev = cur
     dPrev = dCur
-    cur = cur - step
+    cur = cur + signedStep
     dCur = d(cur)
     stepBacks++
   }

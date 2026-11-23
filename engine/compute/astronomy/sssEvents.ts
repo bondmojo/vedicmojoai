@@ -1,39 +1,41 @@
 /**
- * SSS sunrise and sunset instants by JHora's event search (memo §11.1).
+ * SSS sunrise and sunset instants by JHora's event search (memo §11.1,
+ * `FUN_004a1350` → `FUN_0049c0d0` → `FUN_0049c130`, fully traced).
  *
- * Sunrise is the UT instant at which the SSS Lagna (memo §8, full chain)
- * reaches the SSS Sun (memo §2–§5, full chain); sunset is the instant it
- * reaches the Sun + 180°. The search is the shared §9 bracket search with its
- * 240/120 straddle thresholds, returning the later end of the final bracket.
- * The sunrise definition is the disc centre (h₀ = 0), which both fixtures
- * match. No Swiss Ephemeris call is made (requirements 2.7, 8.10).
+ * At a trial UT instant `J` the searched quantity is
+ * `d(J) = N(Lagna(J) − (Sun(J) + offset))`, with the SSS Lagna (memo §8) and
+ * the SSS Sun (memo §2–§5) both through the full chain. Three searches run in
+ * order:
+ * 1. sunrise (offset −h₀): from the birth instant, scanning **backward**;
+ * 2. sunset (offset 180 + h₀): from the stored sunrise, scanning forward;
+ * 3. next sunrise (offset −h₀): from the stored sunset, scanning forward.
  *
- * **Untraced parameters (memo §11.3).** JHora's start point, step and
- * tolerance for this mode were not traced; they set its 0–7 ms landing offset.
- * VedicMojoAI's documented choice below is *not* fitted to the fixtures: start
- * at the instant of interest, step back 10 minutes (small enough that the
- * Lagna–Sun angle moves < 120° per step away from the polar limit), and narrow
- * the bracket to 1e-9 day (≈ 86 µs), i.e. effectively the exact root of the
- * Lagna–Sun angle. Consequence: sunrise-based points reproduce JHora at its
- * *exact root*; where JHora's own search lands a few ms later (Mojo, memo
- * §11.2 table), the residuals listed there remain.
+ * Each scans in 2-hour steps to the §9 straddle (240/120), refines with the §9
+ * refinement down to a 1/15-second bracket, and takes the **later** end. The
+ * result is stored as a local date and time (`revjul(result − corr/24)`, hour
+ * at full precision) and read back as `julday(date, hour + corr)`; the
+ * read-back value starts the next search and is the event instant used for the
+ * elapsed time. The disc centre (h₀ = 0) is this preset's sunrise definition.
+ * No Swiss Ephemeris call is made (requirements 2.7, 8.10).
  */
 
 import type { AyanamsaSetting } from '../profiles'
 import { bracketSearch, reduceAngle } from './eventSearch'
+import { julday, revjul } from './julianDay'
 import { sssAscendantAt } from './suryaSiddhantaMakaranda'
 import type { DayEvents, Observer } from './types'
 
 export const SSS_EVENT_SEARCH_PARAMETERS = Object.freeze({
-  /** 10 minutes, in days. VedicMojoAI choice (untraced in JHora). */
-  stepDays: 10 / 1440,
-  /** ≈ 86 µs. VedicMojoAI choice (untraced in JHora). */
-  toleranceDays: 1e-9,
+  /** 2 hours, in days (memo §11.1 step 2). */
+  stepDays: 0.08333333333333333,
+  /** 1/15 s, in days (memo §11.1 step 3). */
+  toleranceDays: 7.716049382716049e-07,
+  /** VedicMojoAI caps (JHora has none). */
   maxStepBacks: 400,
   maxRefinements: 200,
   /** Sunrise definition offset h₀ for the disc centre (memo §11.1). */
   sunriseOffsetDegrees: 0,
-  provenance: 'memo §11.1 algorithm; start/step/tolerance are VedicMojoAI choices (memo §11.3)',
+  provenance: 'memo §11.1 (FUN_004a1350 → FUN_0049c0d0 → FUN_0049c130)',
 })
 
 /** Typed failure: the event search did not land on a Lagna–Sun crossing. */
@@ -48,56 +50,77 @@ export class SssEventSearchError extends Error {
 
 export type SssEventKind = 'sunrise' | 'sunset'
 
-/** The Lagna–Sun angle whose wrap through 0 is the event, in [0, 360). */
+/** memo §11.1 offsets: sunrise −h₀, sunset 180 + h₀. */
+function eventOffset(kind: SssEventKind, h0: number): number {
+  return kind === 'sunrise' ? -h0 : 180 + h0
+}
+
+/** d(J) = N(Lagna(J) − (Sun(J) + offset)), in [0, 360). */
 export function sssEventAngle(
   kind: SssEventKind,
   julianDayUt: number,
   observer: Observer,
-  ayanamsa: AyanamsaSetting
+  ayanamsa: AyanamsaSetting,
+  h0: number = SSS_EVENT_SEARCH_PARAMETERS.sunriseOffsetDegrees
 ): number {
   const ascendant = sssAscendantAt(julianDayUt, observer, ayanamsa)
   const sun = ascendant.instant.longitudes.Sun
-  const target = kind === 'sunrise' ? sun : sun + 180
-  return reduceAngle(ascendant.lagna - target)
+  return reduceAngle(ascendant.lagna - (sun + eventOffset(kind, h0)))
 }
 
-/** The latest SSS sunrise or sunset at or before `julianDayUt`. */
-export function latestSssEventAtOrBefore(
+/**
+ * memo §11.1 step 4: store as local date and time, read back as UT JD.
+ * `corr = −timezone`.
+ */
+export function roundTripThroughLocalTime(julianDayUt: number, timezoneHoursEast: number): number {
+  const corr = -timezoneHoursEast
+  const local = revjul(julianDayUt - corr / 24)
+  return julday(local.year, local.month, local.day, local.hour + corr)
+}
+
+/** One §11.1 search: scan from `start`, refine, take the later end, round-trip. */
+export function searchSssEvent(
   kind: SssEventKind,
-  julianDayUt: number,
+  start: number,
+  direction: 'backward' | 'forward',
   observer: Observer,
   ayanamsa: AyanamsaSetting
 ): number {
   const angle = (t: number) => sssEventAngle(kind, t, observer, ayanamsa)
   const result = bracketSearch({
     d: angle,
-    start: julianDayUt,
+    start,
     step: SSS_EVENT_SEARCH_PARAMETERS.stepDays,
+    direction,
     tolerance: SSS_EVENT_SEARCH_PARAMETERS.toleranceDays,
     maxStepBacks: SSS_EVENT_SEARCH_PARAMETERS.maxStepBacks,
     maxRefinements: SSS_EVENT_SEARCH_PARAMETERS.maxRefinements,
     name: `${kind} event search`,
   })
-  // Fail closed rather than return a bracket that missed the crossing.
-  const landed = angle(result.instant)
+  const stored = roundTripThroughLocalTime(result.instant, observer.timezoneHoursEast)
+  // Fail closed rather than return a bracket that missed the crossing
+  // (a VedicMojoAI sanity check; it never alters a value).
+  const landed = angle(stored)
   const residual = Math.min(landed, 360 - landed)
   if (!(residual < 1)) {
     throw new SssEventSearchError(
       `The SSS ${kind} search did not converge on a Lagna–Sun crossing (residual ${residual}°).`
     )
   }
-  return result.instant
+  return stored
 }
 
 /**
- * The Vedic day containing `julianDayUt`: its sunrise (the latest sunrise at or
- * before the instant), that day's sunset, and the next sunrise.
+ * The Vedic day of a birth: its sunrise (searched backward from the birth),
+ * that day's sunset and the next sunrise (each searched forward from the
+ * previous stored result). `birthJulianDayUt` must be the birth's
+ * `julday(date, hour + corr)`.
  */
-export function sssDayEvents(julianDayUt: number, observer: Observer, ayanamsa: AyanamsaSetting): DayEvents {
-  const sunrise = latestSssEventAtOrBefore('sunrise', julianDayUt, observer, ayanamsa)
-  const sunset = latestSssEventAtOrBefore('sunset', sunrise + 1, observer, ayanamsa)
-  const nextSunrise = latestSssEventAtOrBefore('sunrise', sunrise + 1.5, observer, ayanamsa)
-  if (!(sunrise <= julianDayUt && sunrise < sunset && sunset < nextSunrise && nextSunrise - sunrise < 1.5)) {
+export function sssDayEvents(birthJulianDayUt: number, observer: Observer, ayanamsa: AyanamsaSetting): DayEvents {
+  const sunrise = searchSssEvent('sunrise', birthJulianDayUt, 'backward', observer, ayanamsa)
+  const sunset = searchSssEvent('sunset', sunrise, 'forward', observer, ayanamsa)
+  const nextSunrise = searchSssEvent('sunrise', sunset, 'forward', observer, ayanamsa)
+  if (!(sunrise <= birthJulianDayUt && sunrise < sunset && sunset < nextSunrise && nextSunrise - sunrise < 1.5)) {
     throw new SssEventSearchError(
       `SSS day events are out of order: sunrise ${sunrise}, sunset ${sunset}, next sunrise ${nextSunrise}.`
     )

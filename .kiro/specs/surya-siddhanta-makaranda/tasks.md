@@ -5,15 +5,14 @@
 Tasks 3.0–5 are implemented (clean-room, from the formula memo only). Results
 and gaps: `docs/computation_sss_makaranda.md`.
 - **Passed:** memo §12 scalars bit-identical; India/Mojo Lagna + nine grahas
-  within 0.005″ with retrograde flags; every MD/AD/PD boundary within ±2 s
-  (seeded and end to end); India's sunrise-based points, Mojo Gulika/Mandi
-  (0.1″) and Mojo Dhooma/Vyatipata/Sree/Bhrigu Bindu (0.01″); fail-closed
-  route/MCP tests; Drik regressions unchanged.
-- **Reported gaps (not tuned):** Mojo Bhava 0.10″, Hora 0.20″, Ghati 0.47″,
-  Vighati 1.89″, Pranapada 1.89″ — JHora's event-search landing offset is
-  untraced (memo §11.3); Mojo Indu/Varnada match by sign only — the memo has no
-  degree rule; fixture Mojo Rahu pada (Rohini 3) contradicts its own longitude
-  (Rohini 2).
+  within 0.005″ with retrograde flags and padas; every MD/AD/PD boundary within
+  ±2 s (seeded and end to end); every fixture point within 0.01″, the
+  sunrise-based ones through the traced memo §11.1 search (max 0.0074″,
+  matching the memo §11.2 residuals); fail-closed route/MCP tests; Drik
+  regressions unchanged. `sss:compare-pvr`: India 142 / Mojo 151 checks pass,
+  none fail.
+- **First build's gaps, closed 2026-11-23** after `0788764` traced the sunrise
+  search, the Indu/Varnada degree rule and corrected Mojo Rahu's pada.
 
 ## Spec review and multi-system design (2026-11-23)
 
@@ -224,8 +223,8 @@ scientific features.
       to 1.9″.)*
     - iteration caps with typed errors on all three loops.
 
-    *Done 2026-11-23.* The event search's start/step/tolerance are a documented
-    VedicMojoAI choice (converge to the exact root); JHora's are untraced.
+    *Done 2026-11-23,* following the traced memo §11.1 search (the first build's
+    exact-root choice is gone).
   - [x] 3.5 *(revised)* Make the India and Mojo graha/Lagna golden tests pass
     within 0.01″, with retrograde flags. Test the memo §12 intermediates. Expose
     the ayanamsa and unit-test it against the memo §6 values. Add no hidden Drik
@@ -246,7 +245,7 @@ scientific features.
     never computed with `YEAR_DAYS`.
   - _Requirements: 1.1–1.10, 2.1–2.10, 8.4, 8.10–8.11, 8.13–8.15_
 
-- [~] 4. Make the complete natal derivation profile-aware *(4.3 partial — see status)*
+- [x] 4. Make the complete natal derivation profile-aware
   - [x] 4.1 Feed SSS positions into nakshatra, varga, karaka, Ashtakavarga,
     upagraha, special-lagna, arudha, relationship, shadbala, Jaimini, Bhava Bala,
     and named-yoga computation.
@@ -267,7 +266,7 @@ scientific features.
     - SSS uses `sunrisePoints.ts`. Drik keeps its existing formulas unchanged.
     - Kunda Lagna is omitted for SSS with a stated reason.
     - Preserve the Drik/JHora pre-06:00 anchor explicitly.
-  - [~] 4.3 *(revised 2026-11-23)* Assert the fixture points (requirements
+  - [x] 4.3 *(revised 2026-11-23)* Assert the fixture points (requirements
     8.4):
     - **0.01″, every point:** Dhooma (Sun + 133°20′), Vyatipata, Bhrigu Bindu
       (corrected fixture), and the Indu, Varnada and Sree Lagna;
@@ -278,11 +277,8 @@ scientific features.
     Run the varga screenshots as manual regression checks, and promote only
     independently transcribed stable values into automated assertions.
 
-    *Partial, 2026-11-23.* Passing: Dhooma, Vyatipata, Sree Lagna, Bhrigu Bindu
-    (0.01″); India Bhava/Hora Lagna, Gulika, Mandi; Mojo Gulika, Mandi (0.1″).
-    Blocked, pinned with `it.fails`: Mojo Bhava/Hora/Ghati Lagna and Pranapada
-    (untraced event-search landing, memo §11.3); Mojo Indu/Varnada degree (no
-    rule in the memo; signs match).
+    *Done 2026-11-23.* Every listed point passes at 0.01″ and reproduces the
+    memo §11.2 residual within 0.0005″; Mojo Rahu's pada passes.
   - [x] 4.4 Make SSS Chara Dasha and Varshaphal return an explicit unsupported
     temporal-convention error. Prove they cannot reach the Drik `YEAR_DAYS` or
     `365.25636` paths until their independent rule and oracle fixtures are added.

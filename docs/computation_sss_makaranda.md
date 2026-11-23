@@ -43,12 +43,19 @@ preset ID (a static test enforces this).
 Plus `engine/compute/sunrisePoints.ts` (memo §11.2, model-neutral) and
 `engine/compute/vimshottariCalendar.ts` (year basis → strategy).
 
+**Sunrise and sunset (memo §11.1, traced).** `d(J) = N(Lagna(J) − (Sun(J) +
+offset))`, offsets −h₀ (sunrise) and 180 + h₀ (sunset), h₀ = 0 for the disc
+centre. Sunrise is searched backward from the birth, then the sunset forward
+from the stored sunrise and the next sunrise forward from the stored sunset; 2-hour
+scan steps, the §9 refinement to a 1/15-second bracket, the later end, stored and
+read back through local date and time. Indu and Varnada Lagna keep the Moon's and
+the Lagna's degree within their sign (memo §11.2, SSS only).
+
 **VedicMojoAI choices (not JHora rules):** birth dates 1800-01-01–2399-12-31,
-evaluations 1650–2549, |latitude| < 66°; loop caps with typed errors; speeds are
-a central difference (JHora reports 0); ecliptic latitude reported as 0; the
-event-search start (the instant), step (10 min) and tolerance (1e-9 day) — JHora's
-are untraced (memo §11.3); the Vedic weekday is the local civil weekday of the
-sunrise instant.
+evaluations 1650–2549, |latitude| < 66°; loop caps with typed errors (JHora has
+none); speeds are a central difference (JHora reports 0); ecliptic latitude
+reported as 0; the Vedic weekday is the local civil weekday of the sunrise
+instant; a sanity check fails closed if an event search lands off a crossing.
 
 ## Results against the JHora fixtures
 
@@ -60,28 +67,28 @@ sunrise instant.
 | Every MD/AD/PD boundary (27) | max 1.73 s | max 0.99 s | ±2 s |
 | Seeded MD calendar | pass | pass | ±2 s |
 | Fixed 365.2425-day year vs India balance | misses by 69.7 h | — | ≥ 60 h |
-| Bhava, Hora Lagna | 0.001″, 0.005″ | **0.101″, 0.197″** | 0.1″ |
-| Ghati, Vighati Lagna, Pranapada | — | **0.474″, 1.890″, 1.893″** | 0.1″ |
-| Gulika, Mandi | 0.048″, 0.033″ | 0.095″, 0.083″ | 0.1″ |
-| Dhooma, Vyatipata, Sree Lagna, Bhrigu Bindu | — | ≤ 0.003″ | 0.01″ |
-| Indu, Varnada Lagna | — | **sign only** (degree off) | 0.01″ |
+| Bhava Lagna | −0.0007″ | +0.0064″ | 0.01″ |
+| Hora Lagna | −0.0048″ | +0.0074″ | 0.01″ |
+| Ghati Lagna | — | +0.0004″ | 0.01″ |
+| Vighati Lagna | — | −0.0046″ | 0.01″ |
+| Pranapada | — | −0.0024″ | 0.01″ |
+| Gulika | −0.0016″ | +0.0002″ | 0.01″ |
+| Mandi | +0.0036″ | +0.0051″ | 0.01″ |
+| Dhooma, Vyatipata | — | −0.0024″, +0.0024″ | 0.01″ |
+| Sree, Indu, Varnada Lagna | — | +0.0027″, −0.0027″, +0.0043″ | 0.01″ |
+| Bhrigu Bindu | — | −0.0036″ | 0.01″ |
+| Padas (Lagna + 9 grahas) | match | match | exact |
 
-## Known gaps (reported, not tuned)
+The sunrise-based residuals equal memo §11.2's table (tests hold them within
+0.0005″ of it). They are measured against the fixtures' natal-screen values.
 
-1. **Mojo sunrise-based points.** JHora's event search lands ~6.2 ms after the
-   exact root for Mojo; its start/step/tolerance in that mode are untraced (memo
-   §11.3). This implementation converges to the root, so it reproduces the memo
-   §11.2 *exact-root* residuals (tests pin them within 0.02″). Needs the traced
-   search parameters.
-2. **Indu and Varnada Lagna degree.** Memo §11.2 says "as for Drik" without the
-   degree rule; the app's Drik formulas give the sign start, JHora shows a degree
-   inside the sign. Needs a traced rule.
-3. **Fixture:** Mojo Rahu is transcribed as Rohini pada 3, but its own longitude
-   (Taurus 15°28′31.31″) is pada 2. Fixture left unchanged.
-4. Kunda Lagna is omitted for SSS (`ComputedChart.unsupportedPoints`), Chara
-   Dasha and Varshaphal return `PROFILE_TEMPORAL_CONVENTION_UNRESOLVED`, Gochar
-   range / timeline / Duration Analysis return `PROFILE_FEATURE_UNSUPPORTED`.
-   Shadbala and Bhava Bala carry `jhoraVerification: 'unverified'`.
+## Not yet supported for SSS
+
+Kunda Lagna is omitted (`ComputedChart.unsupportedPoints`); Chara Dasha and
+Varshaphal return `PROFILE_TEMPORAL_CONVENTION_UNRESOLVED`; Gochar range,
+timeline and Duration Analysis return `PROFILE_FEATURE_UNSUPPORTED`; Shadbala and
+Bhava Bala carry `jhoraVerification: 'unverified'`. Indu/Varnada degree rules
+rest on one chart (memo §11.3). Saving SSS charts is Task 6.
 
 ## Verify
 
@@ -90,5 +97,6 @@ npm run sss:export-candidate -- --fixture india --out /tmp/india-sss.json
 npm run sss:compare-pvr -- --fixture india --candidate /tmp/india-sss.json
 ```
 
-India: 142 pass, 0 fail (2 oracle-missing). Mojo: 143 pass, 8 fail — exactly gaps
-1–3 above, pinned by `engine/compute/verification/sssFixtureCandidate.test.ts`.
+India: 142 pass, Mojo: 151 pass, none fail. The two `oracle_missing` checks
+(numeric ayanamsa, machine-readable vargas) have no fixture value yet.
+`engine/compute/verification/sssFixtureCandidate.test.ts` holds this.
