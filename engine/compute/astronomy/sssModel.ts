@@ -45,9 +45,10 @@ export const SSS_CAPABILITIES: ModelCapabilities = Object.freeze({
   retrogradeRule: 'sss_shighra_limit',
   speeds: 'numeric_derivative',
   sunriseEvents: 'sss_event_search',
-  // Task 5 adds the true-sidereal-solar-year strategy.
-  vimshottariYearBases: Object.freeze([] as const),
-  fractionalDashas: false,
+  // JHora year type 3 (memo §9), validated at ±2 s on every India and Mojo
+  // MD/AD/PD boundary (suryaSiddhantaMakaranda.dasha.test.ts).
+  vimshottariYearBases: Object.freeze(['true_sidereal_solar_revolution'] as const),
+  fractionalDashas: true,
   charaDasha: false,
   varshaphal: false,
   gocharRange: false,

@@ -74,16 +74,17 @@ beforeEach(() => {
 })
 
 describe('HTTP routes fail closed for SSS settings', () => {
-  it('POST /api/compute: SSS natal chart, but Vimshottari and Chara Dasha are typed unsupported entries — never YEAR_DAYS', async () => {
+  it('POST /api/compute: SSS natal chart and true-sidereal-year Vimshottari; Chara Dasha is a typed unsupported entry', async () => {
     const response = await computePost(request('http://localhost/api/compute', { ...MOJO_BIRTH, calculationProfile: SSS }))
     expect(response.status).toBe(200)
     const body = await response.json()
     expect(body.chart.calculationProfile).toBe(SSS)
     expect(body.chart.calculationSettings.settings.planetaryModel).toBe('sss_makaranda')
-    expect(body.dashaTree).toBeNull()
+    expect(body.dashaTree.fractionalDashaStatus).toBe('complete')
+    // JHora's Mojo Ketu → Venus MD boundary, 1999-10-08 04:43:16 +05:30 (±2 s): not a YEAR_DAYS date.
+    expect(Math.abs(Date.parse(body.dashaTree.mahadashas[1].start) - Date.parse('1999-10-08T04:43:16+05:30'))).toBeLessThanOrEqual(2000)
     expect(body.charaDasha).toBeNull()
     expect(body.unsupportedFeatures).toEqual([
-      expect.objectContaining({ feature: 'vimshottari', code: 'PROFILE_FEATURE_UNSUPPORTED', calculationProfile: SSS }),
       expect.objectContaining({ feature: 'chara_dasha', code: 'PROFILE_TEMPORAL_CONVENTION_UNRESOLVED', calculationProfile: SSS }),
     ])
   })
@@ -151,7 +152,8 @@ describe('HTTP routes fail closed for SSS settings', () => {
       category: 'career',
     }))
     expect(response.status).toBe(422)
-    expect(await response.json()).toMatchObject({ code: 'PROFILE_FRACTIONAL_DASHA_UNVALIDATED', feature: 'timeline' })
+    // AD/PD are validated for SSS; the timeline itself (transit overlay, score calibration) is not yet.
+    expect(await response.json()).toMatchObject({ code: 'PROFILE_FEATURE_UNSUPPORTED', feature: 'timeline' })
   })
 
   it('POST /api/duration-analysis for a saved SSS chart → 422 and no analysis record', async () => {
@@ -162,17 +164,17 @@ describe('HTTP routes fail closed for SSS settings', () => {
       category: 'career',
     }))
     expect(response.status).toBe(422)
-    expect(await response.json()).toMatchObject({ code: 'PROFILE_FRACTIONAL_DASHA_UNVALIDATED', feature: 'duration_analysis' })
+    expect(await response.json()).toMatchObject({ code: 'PROFILE_FEATURE_UNSUPPORTED', feature: 'duration_analysis' })
     expect(prisma.durationAnalysis.create).not.toHaveBeenCalled()
   })
 
-  it('AI Analysis: the Vimshottari rebuild of a saved SSS chart → 422 before any record is written', async () => {
+  it('AI Analysis of a saved SSS chart → 422 before any record is written (no settings-safe identity until Task 6)', async () => {
     const response = await analyzePost(
       request(`http://localhost/api/unified-charts/${CHART_ID}/analyze`, { queryTypes: ['generic'] }),
       { params: { id: CHART_ID } }
     )
     expect(response.status).toBe(422)
-    expect((await response.json()).code).toMatch(/^PROFILE_/)
+    expect(await response.json()).toMatchObject({ code: 'CALCULATION_PROFILE_PERSISTENCE_UNAVAILABLE', calculationProfile: SSS })
     expect(prisma.chart.create).not.toHaveBeenCalled()
     expect(prisma.pipelineRun.create).not.toHaveBeenCalled()
   })
@@ -208,7 +210,7 @@ describe('MCP tools return structured unsupported results for SSS', () => {
   it.each([
     ['compute_varshaphal', '/api/compute/varshaphal', 'PROFILE_TEMPORAL_CONVENTION_UNRESOLVED', 'varshaphal', { ...MOJO_BIRTH, calculationProfile: SSS, varshaYear: 2026 }],
     ['get_gochar', '/api/gochar', 'PROFILE_FEATURE_UNSUPPORTED', 'gochar_range', { birthData: { ...MOJO_BIRTH, calculationProfile: SSS }, dateFrom: '2024-01-01', dateTo: '2024-02-01' }],
-    ['get_timeline_periods', '/api/timeline', 'PROFILE_FRACTIONAL_DASHA_UNVALIDATED', 'timeline', { chartId: CHART_ID, dateFrom: '2024-01-01', dateTo: '2025-01-01', category: 'career' }],
+    ['get_timeline_periods', '/api/timeline', 'PROFILE_FEATURE_UNSUPPORTED', 'timeline', { chartId: CHART_ID, dateFrom: '2024-01-01', dateTo: '2025-01-01', category: 'career' }],
   ])('%s turns the route 422 into a structured unsupported result', async (tool, route, code, feature, input) => {
     const tools = mcpHarness(async (path) => {
       expect(path).toBe(route)

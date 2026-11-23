@@ -15,7 +15,7 @@ import {
   computeFullChart,
   computeCharaDasha,
 } from '@/engine/compute'
-import { computeVimshottari } from '@/engine/computeVimshottari'
+import { calendarSeedForBirthInput, computeVimshottariForSettings } from '@/engine/compute/vimshottariCalendar'
 import { resolveRequestUser } from '@/lib/auth'
 import { calculationErrorResponse, computeOrUnsupported } from '@/lib/calculation-errors'
 import { birthInputToUtcDate, normalizeBirthTime } from '@/engine/compute/time'
@@ -118,10 +118,14 @@ export async function POST(request: NextRequest) {
     // (requirements 1.10, 4.5).
     const settings = chart.calculationSettings.settings
     const unsupportedFeatures: Parameters<typeof computeOrUnsupported>[1] = []
-    const dashaTree = computeOrUnsupported(() => {
-      assertFeatureSupported(settings, 'vimshottari')
-      return computeVimshottari(moonPlanet.longitude, birthDate)
-    }, unsupportedFeatures)
+    // The year basis comes from the settings: Drik keeps YEAR_DAYS; SSS maps
+    // dasha years with true sidereal solar years through the bound model.
+    const dashaTree = computeOrUnsupported(() => computeVimshottariForSettings({
+      settings,
+      moonLongitude: moonPlanet.longitude,
+      birthDate,
+      calendarSeed: () => calendarSeedForBirthInput(chart.input),
+    }), unsupportedFeatures)
 
     // Chara Dasha (Jaimini rasi dasha) — deterministic from D1 sign positions +
     // birth instant. Returned as a sibling of `chart`, like the Vimshottari tree.
@@ -133,6 +137,7 @@ export async function POST(request: NextRequest) {
     // Serialize dasha tree (convert Dates to ISO strings)
     const serializedDasha = dashaTree && {
       balance_years: dashaTree.balance_years,
+      ...(dashaTree.fractionalDashaStatus ? { fractionalDashaStatus: dashaTree.fractionalDashaStatus } : {}),
       mahadashas: dashaTree.mahadashas.map((md) => ({
         lord: md.lord,
         start: md.start.toISOString(),
