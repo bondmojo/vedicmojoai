@@ -162,7 +162,8 @@ and are the authoritative source:
   Bhrigu Bindu (§11, added 2026-11-23).
 
 They reproduce the India/Mojo fixtures to 0.01″, with dasha boundaries within
-±2 s and sunrise-based points within 0.1″. `sss-implementation-review-2026-11-22.md`,
+±2 s; sunrise-based points also match within 0.01″, but only with JHora's
+sunrise search emulated exactly (memo §11.1). `sss-implementation-review-2026-11-22.md`,
 in the same folder, records how the existing SSS spec and code compared with JHora.
 
 **Multi-system direction (2026-11-23).** VedicMojoAI will support several

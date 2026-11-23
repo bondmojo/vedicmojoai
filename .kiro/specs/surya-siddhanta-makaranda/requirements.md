@@ -28,7 +28,11 @@ without a rewrite.
   including transits and Gochar.
 - **Sunrise and sunset (2.7, 4.2):** the instants come from JHora's event search
   (memo §11.1). Special lagnas, Pranapada, Gulika and Mandi are now traced and
-  supported at 0.1″. Bhrigu Bindu is supported after a fifth fixture correction.
+  supported at 0.01″. *(The first 2026-11-23 revision said 0.1″. The build
+  found that only an exact emulation of JHora's search reaches 0.1″; the search
+  was then fully traced, and every point matches within 0.01″.)* Bhrigu Bindu
+  is supported after a fifth fixture correction. Indu and Varnada Lagna take
+  the Moon's and the Lagna's degree within the sign.
 - **Shared formulas (4.2, 4.6):** some existing app formulas differ from JHora
   even for Drik. SSS uses the traced rules through new model-neutral functions;
   Drik output does not change in this feature (1.4).
@@ -234,7 +238,17 @@ engine to calculate the same foundational chart as the selected JHora method.
      special lagnas, upagrahas, Kala Bala): the **event search** of memo §11.1.
      Sunrise is the UT instant at which the SSS Lagna reaches the SSS Sun;
      sunset is the instant it reaches the Sun + 180°. The birth's Vedic day
-     starts at the sunrise before the birth.
+     starts at the sunrise before the birth. The search SHALL follow memo
+     §11.1 exactly:
+     - search backward from the birth for the sunrise, then forward from it for
+       the sunset, then forward from that for the next sunrise;
+     - 2-hour scan steps;
+     - the §9 refinement, stopped at a 1/15-second bracket;
+     - take the later end;
+     - round-trip the result through local date and time.
+
+     An exact root finder is not acceptable, because it moves the fast points
+     (Vighati Lagna, Pranapada) by up to about 2″.
    - **Sunrise definition:** this preset fixes the disc centre (JHora's offset
      `h₀ = 0`), which both fixtures match. JHora's limb and refraction options
      are a future value of the sunrise-definition axis.
@@ -328,6 +342,10 @@ profile-consistent natal foundation.
      eighth of the day or night. Day parts start from the weekday lord; night
      parts start from the fifth lord, counting the weekday lord as first.
    - Bhrigu Bindu: the forward midpoint `Rahu + N(Moon − Rahu)/2`.
+   - Indu Lagna: the sign from the usual Indu rule, with the **Moon's degree**
+     within the sign. Varnada Lagna: the sign from the usual Varnada rule, with
+     the **Lagna's degree** within the sign. Both rules come from one chart
+     (memo §11.2) and are not yet confirmed in code.
    - These rules SHALL be implemented as **model-neutral functions** that take
      the sunrise and sunset instants, the Sun, and a "Lagna at instant"
      function as inputs. SSS uses them now. Drik keeps its existing formulas
@@ -335,7 +353,7 @@ profile-consistent natal foundation.
    - **Regression assertions:** India's Bhava and Hora Lagna SHALL prove that a
      pre-sunrise birth anchors to the preceding day's sunrise. An
      elapsed-sunrise `+24h` recovery branch is forbidden on this path.
-   - **Tolerance:** 0.1″ for these sunrise-based points (criterion 8.4).
+   - **Tolerance:** 0.01″, like the natal values (criterion 8.4).
    - **Kunda Lagna** is untraced and SHALL be unsupported for SSS: omitted with
      a stated reason, never a copy of Ghati Lagna.
 3. Existing Drik/Lahiri algorithms SHALL remain unchanged unless a profile input
@@ -494,9 +512,9 @@ change cannot silently drift from the agreed reference calculation.
    - **Points from SSS values only** (Bhrigu Bindu, Dhooma, Vyatipata, Indu,
      Varnada, Sree) SHALL match within 0.01″.
    - **Sunrise-based points** (Bhava, Hora and Ghati Lagna, Pranapada, Gulika,
-     Mandi) SHALL match within **0.1″**. JHora's sunrise search lands a few
-     milliseconds after the exact root, and two JHora screens show these points
-     0.01″ apart (memo §11.1, fixtures.md).
+     Mandi) SHALL match within **0.01″**, using the exact memo §11.1 search.
+     Its emulation reproduces them within 0.0074″. Two JHora screens show
+     these points 0.01″ apart; the fixtures use the natal screen (fixtures.md).
 5. Calendar-mapping dasha tests, seeded with an accepted fixture Dasha start,
    SHALL reproduce all subsequent displayed Maha Dasha boundaries within
    **±2 seconds**, with the expected lord sequence and order.
@@ -580,4 +598,6 @@ change cannot silently drift from the agreed reference calculation.
     Natonnata, and a fixed 14 April in the server's time zone for Abda.
   - Bhrigu Bindu is the plain average of the Moon and Rahu longitudes, which is
     180° off the forward midpoint when the Moon's longitude is below Rahu's.
+  - Indu and Varnada Lagna are placed at the start of their sign; JHora keeps
+    the Moon's and the Lagna's degree within the sign.
   - The Duration Analysis transit overlay uses Delhi instead of the birth place.

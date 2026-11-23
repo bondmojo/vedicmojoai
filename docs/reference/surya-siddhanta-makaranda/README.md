@@ -17,8 +17,9 @@ been checked.
   authoritative formula source. It covers the day count, mean places, corrections,
   equation of time, ayanamsa, sunrise, Lagna and the dasha year search. It
   reproduces both fixtures to 0.01″, with dasha boundaries within ±2 s.
-  Sunrise-based points (special lagnas, Pranapada, Gulika, Mandi) are within
-  0.1″ (memo §11, added 2026-11-23).
+  Sunrise-based points (special lagnas, Pranapada, Gulika, Mandi) are also
+  within 0.01″, using JHora's sunrise search exactly (memo §11, added
+  2026-11-23).
 - [SSS implementation review](sss-implementation-review-2026-11-22.md) — how the
   existing SSS spec and code compared with JHora 8.0, and what was fixed. It now
   also holds the second review (2026-11-23, section F), with dated status notes

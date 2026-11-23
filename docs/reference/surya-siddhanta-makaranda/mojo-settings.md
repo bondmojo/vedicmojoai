@@ -67,8 +67,10 @@ different, which moves Bhava/Hora Lagna by 24′–55′.
 use comes from JHora's event search (memo §11.1): the UT instant at which the
 SSS Lagna reaches the SSS Sun. Elapsed time is clock time from that instant.
 - India's Bhava/Hora match exactly.
-- Mojo's Bhava/Hora/Ghati match to 0.01″ when sunrise is 6 ms after the exact
-  root, which is where JHora's search lands. Gulika and Mandi match within 0.1″.
+- With the search emulated exactly (memo §11.1), Mojo's Bhava, Hora, Ghati and
+  Vighati Lagna, Pranapada, Gulika and Mandi all match within 0.0074″. JHora's
+  sunrise lands about 6 ms after the exact root, and an exact root finder
+  misses the fast points by up to about 2″.
 - Mojo's natal screen shows the Vedic weekday as Saturday. That is why Gulika
   falls at sunrise: Saturn's part is the first eighth of a Saturday.
 

@@ -15,7 +15,11 @@ changes as follows (items marked *(2026-11-23)*):
   caps, and the sunrise/sunset event search (memo §11.1).
 - **Tasks 4.2, 4.3, new 4.5:**
   - Special lagnas, Pranapada, Gulika, Mandi and Bhrigu Bindu are supported for
-    SSS through new model-neutral functions, at 0.1″ for sunrise-based points.
+    SSS through new model-neutral functions, at 0.01″. *(Corrected from 0.1″
+    after the build: JHora's sunrise search is now fully traced in memo §11.1,
+    and only an exact emulation of it reaches 0.01″. Indu and Varnada take the
+    Moon's and the Lagna's degree within the sign. Mojo Rahu's pada was a sixth
+    transcription error.)*
   - Kunda Lagna stays unsupported.
   - Shadbala and Bhava Bala run on SSS inputs, labelled "unverified".
 - **Tasks 5.1, 5.3:** the year strategy takes the bound model; the balance
@@ -198,7 +202,11 @@ scientific features.
     - the shared bracket search `eventSearch.ts`, which memo §9 and §11.1 both
       use;
     - `dayEvents()`: sunrise and sunset by the §11.1 event search, with the
-      disc centre (`h₀ = 0`);
+      disc centre (`h₀ = 0`). Emulate it exactly: sunrise backward from the
+      birth, then sunset and the next sunrise forward; 2-hour steps; a
+      1/15-second bracket; the later end; the local date/time round trip.
+      *(Corrected after the build, which used an exact root and missed by up
+      to 1.9″.)*
     - iteration caps with typed errors on all three loops.
   - [~] 3.5 *(revised)* Make the India and Mojo graha/Lagna golden tests pass
     within 0.01″, with retrograde flags. Test the memo §12 intermediates. Expose
@@ -236,15 +244,18 @@ scientific features.
     - Add `sunrisePoints.ts`: model-neutral Bhava, Hora and Ghati Lagna,
       Pranapada, Gulika, Mandi and Bhrigu Bindu (memo §11.2), taking the day
       events, the Sun and a "Lagna at instant" function as inputs.
+    - For SSS, Indu Lagna keeps the Moon's degree within its sign, and Varnada
+      Lagna keeps the Lagna's (memo §11.2).
     - SSS uses `sunrisePoints.ts`. Drik keeps its existing formulas unchanged.
     - Kunda Lagna is omitted for SSS with a stated reason.
     - Preserve the Drik/JHora pre-06:00 anchor explicitly.
   - [~] 4.3 *(revised 2026-11-23)* Assert the fixture points (requirements
     8.4):
-    - **0.01″:** Dhooma (Sun + 133°20′), Vyatipata, Bhrigu Bindu (corrected
-      fixture), and the Indu, Varnada and Sree Lagna;
-    - **0.1″:** India Bhava and Hora Lagna, Gulika and Mandi; Mojo Bhava, Hora
-      and Ghati Lagna, Pranapada, Gulika and Mandi.
+    - **0.01″, every point:** Dhooma (Sun + 133°20′), Vyatipata, Bhrigu Bindu
+      (corrected fixture), and the Indu, Varnada and Sree Lagna;
+    - **0.01″, sunrise-based:** India Bhava and Hora Lagna, Gulika and Mandi;
+      Mojo Bhava, Hora and Ghati Lagna, Pranapada, Gulika and Mandi.
+    - Rahu's pada (Mojo Rohini 2, corrected fixture).
 
     Run the varga screenshots as manual regression checks, and promote only
     independently transcribed stable values into automated assertions.

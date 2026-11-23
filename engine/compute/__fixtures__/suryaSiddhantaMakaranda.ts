@@ -18,8 +18,11 @@
  * - India Mars/Saturn Moon PD starts 14:32:38 and Mojo Venus/Jupiter AD starts
  *   06:25:34, as shown in the screenshots.
  *
- * Correction, 2026-11-23: Mojo Bhrigu Bindu is Libra 16°42′54.86″, as the
- * additional-points screenshot shows. It was transcribed as 16°26′54.86″.
+ * Corrections, 2026-11-23:
+ * - Mojo Bhrigu Bindu is Libra 16°42′54.86″, as the additional-points
+ *   screenshot shows. It was transcribed as 16°26′54.86″.
+ * - Mojo Rahu is Rohini pada 2, as both Mojo screenshots show. It was
+ *   transcribed as pada 3; Taurus 15°28′31.31″ lies in Rohini pada 2.
  *
  * Two JHora screens disagree by 0.01″ on sunrise-based points: the natal screen
  * (used here) shows Mandi 55.15″, Bhava Lagna 42.23″ and Hora Lagna 39.75″; the
@@ -257,7 +260,7 @@ export const SURYA_SIDDHANTA_MAKARANDA_FIXTURES: readonly SssFixture[] = [
       { body: 'Jupiter', longitude: degree(9, 20, 53, 26.23), nakshatra: 'Purva Ashadha', pada: 3, retrograde: true },
       { body: 'Venus', longitude: degree(2, 7, 19, 11.15), nakshatra: 'Krittika', pada: 4, retrograde: false },
       { body: 'Saturn', longitude: degree(7, 16, 29, 37.55), nakshatra: 'Swati', pada: 3, retrograde: true },
-      { body: 'Rahu', longitude: degree(2, 15, 28, 31.31), nakshatra: 'Rohini', pada: 3, retrograde: true },
+      { body: 'Rahu', longitude: degree(2, 15, 28, 31.31), nakshatra: 'Rohini', pada: 2, retrograde: true },
       { body: 'Ketu', longitude: degree(8, 15, 28, 31.31), nakshatra: 'Anuradha', pada: 4, retrograde: true },
     ],
     upagrahas: [
