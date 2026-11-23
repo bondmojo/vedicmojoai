@@ -17,6 +17,9 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { assertFeatureSupported } from '@/engine/compute/astronomy'
+import { calculationErrorResponse } from '@/lib/calculation-errors'
+import { resolveStoredChartSettings } from '@/lib/chart-settings'
 import { z } from 'zod'
 import { waitUntil } from '@vercel/functions'
 import { prisma } from '@/lib/db'
@@ -137,11 +140,22 @@ export async function POST(request: NextRequest) {
   // ── Load UnifiedChart ───────────────────────────────────────────────
   const chart = await prisma.unifiedChart.findUnique({
     where: { id: unifiedChartId },
-    select: { id: true, dashaTree: true, userId: true },
+    select: { id: true, dashaTree: true, userId: true, birthInput: true, sunriseMode: true },
   })
 
   if (!chart || chart.userId !== userId) {
     return NextResponse.json({ error: 'Chart not found' }, { status: 404 })
+  }
+
+  // ── Capability guard (requirements 1.10, 5.7) ───────────────────────
+  // Before any record is created or slicer runs: an unsupported model gets a
+  // typed 422, never a Drik-derived duration analysis.
+  try {
+    assertFeatureSupported(resolveStoredChartSettings(chart).settings, 'duration_analysis')
+  } catch (error) {
+    const calculationResponse = calculationErrorResponse(error)
+    if (calculationResponse) return calculationResponse
+    throw error
   }
 
   // ── Validate dasha tree is present ─────────────────────────────────

@@ -12,13 +12,16 @@ import {
   computeGocharRange,
   resolveNatalGocharContext,
 } from '@/engine/compute'
-import { bindAstronomyForBirthInput, type BoundAstronomy } from '@/engine/compute/astronomy'
+import { assertFeatureSupported, bindAstronomyForBirthInput, type BoundAstronomy } from '@/engine/compute/astronomy'
 import {
+  CalculationFeatureUnsupportedError,
   CalculationProfileUnavailableError,
   DRIK_LAHIRI_V1,
   describeCalculationSettings,
   type CalculationSettings,
 } from '@/engine/compute/profiles'
+import { calculationErrorResponse } from '@/lib/calculation-errors'
+import { resolveStoredChartSettings } from '@/lib/chart-settings'
 import { prisma } from '@/lib/db'
 import { GocharValidationError } from '@/lib/errors'
 import { resolveRequestUser } from '@/lib/auth'
@@ -130,9 +133,17 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         return NextResponse.json({ error: 'Chart not found' }, { status: 404 })
       }
 
+      // The saved chart's own settings decide (requirements 5.1). This select
+      // carries no provenance until Task 6 adds the persisted settings column,
+      // so today every saved chart resolves to legacy Drik/Lahiri.
+      settings = resolveStoredChartSettings(chart).settings
+      assertFeatureSupported(settings, 'gochar_range')
+
       natalMoonSignNumber = Math.floor(Number(chart.moonLongitude) / 30) + 1
       natalLagnaSignNumber = Math.floor(Number(chart.lagnaLongitude) / 30) + 1
     } catch (error) {
+      const calculationResponse = calculationErrorResponse(error)
+      if (calculationResponse) return calculationResponse
       console.error('Gochar chart lookup failed:', error)
       return NextResponse.json({ error: 'Failed to load chart' }, { status: 500 })
     }
@@ -148,6 +159,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       const bound = bindAstronomyForBirthInput(birthData)
       settings = bound.resolved.settings
       astronomy = bound.astronomy
+      // Fail closed for a model without a date-ranged Gochar (requirements 1.10).
+      assertFeatureSupported(settings, 'gochar_range')
       // Drik keeps the legacy single-argument call (its public test/mocking
       // contract); any other planetary model receives its bound model.
       const context = settings.planetaryModel === 'drik'
@@ -156,11 +169,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       natalMoonSignNumber = context.natalMoonSignNumber
       natalLagnaSignNumber = context.natalLagnaSignNumber
     } catch (error) {
-      if (error instanceof CalculationProfileUnavailableError) {
-        return NextResponse.json(
-          { error: error.message, code: error.code, calculationProfile: error.calculationProfile },
-          { status: 422 }
-        )
+      if (error instanceof CalculationFeatureUnsupportedError || error instanceof CalculationProfileUnavailableError) {
+        return calculationErrorResponse(error)!
       }
       return validationResponse('birthData could not be used to derive natal Gochar context.', 'birthData')
     }

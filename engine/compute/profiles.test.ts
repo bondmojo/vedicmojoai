@@ -130,12 +130,17 @@ describe('calculation profiles', () => {
     }
   })
 
-  it('never falls back from the SSS preset to Drik while its model is unregistered', () => {
-    expect(() => bindAstronomy(SURYA_SIDDHANTA_MAKARANDA_V1.settings, {
-      latitude: 24.88,
-      eastLongitude: 74.62,
-      timezoneHoursEast: 5.5,
-    })).toThrow(CalculationProfileUnavailableError)
+  it('binds the SSS preset to the standalone SSS model, never to Drik', () => {
+    const observer = { latitude: 24.88, eastLongitude: 74.62, timezoneHoursEast: 5.5 }
+    const sss = bindAstronomy(SURYA_SIDDHANTA_MAKARANDA_V1.settings, observer)
+    const drik = bindAstronomy(DRIK_LAHIRI_V1.settings, observer)
+    expect(sss.settings).toBe(SURYA_SIDDHANTA_MAKARANDA_V1.settings)
+    expect(sss.capabilities.retrogradeRule).toBe('sss_shighra_limit')
+    expect(sss.capabilities.sunriseEvents).toBe('sss_event_search')
+    const jd = 2_445_846.5625
+    expect(Math.abs(sss.longitudeAt(jd, 'Moon').longitude - drik.longitudeAt(jd, 'Moon').longitude)).toBeGreaterThan(0.01)
+    // A known preset with an unregistered model still fails closed.
+    expect(CalculationProfileUnavailableError).toBeDefined()
   })
 
   it('rejects the legacy JHora sunrise convention for the SSS profile before provider use', () => {

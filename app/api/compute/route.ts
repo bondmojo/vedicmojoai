@@ -11,13 +11,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import {
-  CalculationProfileUnavailableError,
-  CalculationProfileValidationError,
+  assertFeatureSupported,
   computeFullChart,
   computeCharaDasha,
 } from '@/engine/compute'
 import { computeVimshottari } from '@/engine/computeVimshottari'
 import { resolveRequestUser } from '@/lib/auth'
+import { calculationErrorResponse, computeOrUnsupported } from '@/lib/calculation-errors'
 import { birthInputToUtcDate, normalizeBirthTime } from '@/engine/compute/time'
 
 // ─── Input Validation ───────────────────────────────────────────────
@@ -113,18 +113,25 @@ export async function POST(request: NextRequest) {
       timezone: input.timezone,
     })
 
-    const dashaTree = computeVimshottari(moonPlanet.longitude, birthDate)
+    // Each dasha is computed only when the chart's settings support it; an
+    // unsupported one is reported as a typed entry, never a Drik-year value
+    // (requirements 1.10, 4.5).
+    const settings = chart.calculationSettings.settings
+    const unsupportedFeatures: Parameters<typeof computeOrUnsupported>[1] = []
+    const dashaTree = computeOrUnsupported(() => {
+      assertFeatureSupported(settings, 'vimshottari')
+      return computeVimshottari(moonPlanet.longitude, birthDate)
+    }, unsupportedFeatures)
 
     // Chara Dasha (Jaimini rasi dasha) — deterministic from D1 sign positions +
     // birth instant. Returned as a sibling of `chart`, like the Vimshottari tree.
-    const charaDasha = computeCharaDasha(
-      chart.planets,
-      chart.lagnaSignNumber,
-      birthDate
-    )
+    const charaDasha = computeOrUnsupported(() => {
+      assertFeatureSupported(settings, 'chara_dasha')
+      return computeCharaDasha(chart.planets, chart.lagnaSignNumber, birthDate)
+    }, unsupportedFeatures)
 
     // Serialize dasha tree (convert Dates to ISO strings)
-    const serializedDasha = {
+    const serializedDasha = dashaTree && {
       balance_years: dashaTree.balance_years,
       mahadashas: dashaTree.mahadashas.map((md) => ({
         lord: md.lord,
@@ -151,29 +158,11 @@ export async function POST(request: NextRequest) {
       chart,
       dashaTree: serializedDasha,
       charaDasha,
+      ...(unsupportedFeatures.length > 0 ? { unsupportedFeatures } : {}),
     })
   } catch (error) {
-    if (error instanceof CalculationProfileValidationError) {
-      return NextResponse.json(
-        {
-          error: 'Invalid input',
-          message: error.message,
-          code: error.code,
-          calculationProfile: error.calculationProfile,
-        },
-        { status: 400 }
-      )
-    }
-    if (error instanceof CalculationProfileUnavailableError) {
-      return NextResponse.json(
-        {
-          error: error.message,
-          code: error.code,
-          calculationProfile: error.calculationProfile,
-        },
-        { status: 422 }
-      )
-    }
+    const calculationResponse = calculationErrorResponse(error)
+    if (calculationResponse) return calculationResponse
     console.error('Chart computation error:', error)
     return NextResponse.json(
       {
@@ -199,11 +188,13 @@ export async function GET() {
       latitude: 'number (-90 to 90)',
       longitude: 'number (-180 to 180)',
       name: 'string (optional)',
-      calculationProfile: "'drik_lahiri_v1' | 'surya_siddhanta_makaranda_v1' (optional; SSS provider pending)",
+      calculationProfile: "'drik_lahiri_v1' | 'surya_siddhanta_makaranda_v1' (optional; default drik_lahiri_v1)",
     },
     output: {
       chart: 'Full computed chart (planets, divisional charts, nakshatras, karakas, ashtakavarga)',
-      dashaTree: 'Vimshottari dasha tree (mahadashas, antardashas, pratyantardashas)',
+      dashaTree: 'Vimshottari dasha tree (mahadashas, antardashas, pratyantardashas), or null when unsupported',
+      charaDasha: 'Jaimini Chara Dasha, or null when unsupported',
+      unsupportedFeatures: 'Present when a dasha is unsupported for the settings: [{ feature, code, error, calculationProfile }]',
     },
   })
 }

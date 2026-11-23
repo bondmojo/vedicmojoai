@@ -20,6 +20,9 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { assertFeatureSupported } from '@/engine/compute/astronomy'
+import { calculationErrorResponse } from '@/lib/calculation-errors'
+import { resolveStoredChartSettings } from '@/lib/chart-settings'
 import { z } from 'zod'
 import { waitUntil } from '@vercel/functions'
 import { prisma } from '@/lib/db'
@@ -103,6 +106,20 @@ export async function POST(
 
   if (!unifiedChart || unifiedChart.userId !== userId) {
     return NextResponse.json({ error: 'Chart not found' }, { status: 404 })
+  }
+
+  // The Vimshottari rebuild below uses the chart's own settings. Checked
+  // before any record is written: a model without this year basis (or without
+  // validated AD/PD) gets a typed 422, never a YEAR_DAYS tree
+  // (requirements 1.10, 3.6).
+  try {
+    const { settings } = resolveStoredChartSettings(unifiedChart)
+    assertFeatureSupported(settings, 'vimshottari')
+    assertFeatureSupported(settings, 'vimshottari_subperiods')
+  } catch (error) {
+    const calculationResponse = calculationErrorResponse(error)
+    if (calculationResponse) return calculationResponse
+    throw error
   }
 
   // ─── Build ChartInputV1 for the pipeline ────────────────────────

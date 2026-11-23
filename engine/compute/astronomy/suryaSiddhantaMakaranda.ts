@@ -16,7 +16,7 @@
  * structured fields so the memo §12 values can be pinned by tests.
  */
 
-import type { AyanamsaSetting } from '../profiles'
+import { CalculationProfileValidationError, type AyanamsaSetting } from '../profiles'
 import type { Observer } from './types'
 import { julday, revjulDate } from './julianDay'
 import { reduceAngle, SssIterationLimitError } from './eventSearch'
@@ -89,18 +89,18 @@ export const SSS_MAX_ABS_LATITUDE_EXCLUSIVE = 66
 export type SssRangeKind = 'birth' | 'evaluation' | 'latitude'
 
 /**
- * Typed range/latitude error. It extends no Drik type and is never followed by
- * a fallback. Routes map it to HTTP 400 (it carries a `code` and `range`).
+ * Typed range/latitude error. It is a calculation validation error, so routes
+ * answer HTTP 400; it is never followed by a fallback.
  */
-export class SssRangeError extends RangeError {
-  readonly code: 'CALCULATION_RANGE_INVALID' | 'CALCULATION_LATITUDE_UNSUPPORTED'
+export class SssRangeError extends CalculationProfileValidationError {
   readonly range: SssRangeKind
 
   constructor(range: SssRangeKind, message: string) {
-    super(message)
+    super(null, message, {
+      code: range === 'latitude' ? 'CALCULATION_LATITUDE_UNSUPPORTED' : 'CALCULATION_RANGE_INVALID',
+    })
     this.name = 'SssRangeError'
     this.range = range
-    this.code = range === 'latitude' ? 'CALCULATION_LATITUDE_UNSUPPORTED' : 'CALCULATION_RANGE_INVALID'
   }
 }
 

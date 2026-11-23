@@ -3,7 +3,7 @@
  */
 
 import type { BirthInput, ComputedChart } from './types'
-import { calculationSettingsSnapshot } from './profiles'
+import { CalculationFeatureUnsupportedError, calculationSettingsSnapshot, describeCalculationSettings } from './profiles'
 import { bindAstronomyForBirthInput } from './astronomy'
 import { resolveExternalSunriseReferences } from './sunrise'
 import { parseBirthTime } from './time'
@@ -137,6 +137,17 @@ export function computeFullChart(input: BirthInput, options: FullChartOptions = 
   const sunriseMode = input.sunriseMode ?? 'precise'
   const { resolved, astronomy } = bindAstronomyForBirthInput(input)
   const preset = resolved.preset
+  if (astronomy.capabilities.sunriseEvents !== 'swiss_rise') {
+    // The model owns its sunrise/sunset events; the natal derivation for such a
+    // model lands with the model-neutral sunrise points (Task 4). Until then it
+    // fails closed instead of reaching the Swiss sunrise below.
+    throw new CalculationFeatureUnsupportedError(
+      'natal_chart',
+      'PROFILE_FEATURE_UNSUPPORTED',
+      resolved.settings,
+      `${describeCalculationSettings(resolved.settings).system}: the natal chart is not available yet.`
+    )
+  }
 
   // Step 1: Julian Day (UT)
   const julianDay = astronomy.julianDayFromCivil(input)

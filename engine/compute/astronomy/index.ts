@@ -20,10 +20,16 @@ import {
 } from '../profiles'
 import type { BirthInput } from '../types'
 import { drikPlanetaryModel } from './drikLahiri'
+import { sssPlanetaryModel } from './sssModel'
 import type { BoundAstronomy, ModelCapabilities, Observer, PlanetaryModel } from './types'
 
+/**
+ * Registered models. The SSS model is registered together with the
+ * capability guards in every route and MCP-facing route (requirements 1.10).
+ */
 const PLANETARY_MODELS: Readonly<Partial<Record<PlanetaryModelId, PlanetaryModel>>> = Object.freeze({
   drik: drikPlanetaryModel,
+  sss_makaranda: sssPlanetaryModel,
 })
 
 function modelFor(settings: CalculationSettings): PlanetaryModel {
@@ -157,3 +163,4 @@ export type {
   PlanetaryModel,
 } from './types'
 export { drikLahiriProvider, drikLongitudeOnlyAstronomy, drikPlanetaryModel } from './drikLahiri'
+export { sssPlanetaryModel } from './sssModel'

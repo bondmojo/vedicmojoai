@@ -25,6 +25,9 @@ import { buildPeriodInsights } from '@/engine/durationAnalysis/periodInsights'
 import { getDomainAgentSpec } from '@/engine/durationAnalysis/registry'
 import { computeSingleDivisionalChart } from '@/engine/compute/divisional'
 import type { DurationCategory, ScoredDashaSlice, TransitOverlay, PeriodInsights, DomainContext } from '@/lib/durationTypes'
+import { assertFeatureSupported } from '@/engine/compute/astronomy'
+import { calculationErrorResponse } from '@/lib/calculation-errors'
+import { resolveStoredChartSettings } from '@/lib/chart-settings'
 
 // ─── Input Validation ────────────────────────────────────────────────
 
@@ -79,6 +82,15 @@ export async function POST(request: NextRequest) {
   const chart = await prisma.unifiedChart.findUnique({ where: { id: unifiedChartId } })
   if (!chart || chart.userId !== userId) {
     return NextResponse.json({ error: 'Chart not found' }, { status: 404 })
+  }
+  // The saved chart's settings decide, before any slicer runs (requirements
+  // 1.10, 5.7): an unsupported model gets a typed 422, never Drik-derived periods.
+  try {
+    assertFeatureSupported(resolveStoredChartSettings(chart).settings, 'timeline')
+  } catch (error) {
+    const calculationResponse = calculationErrorResponse(error)
+    if (calculationResponse) return calculationResponse
+    throw error
   }
   if (chart.dashaTree === null) {
     return NextResponse.json(
