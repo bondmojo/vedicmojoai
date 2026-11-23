@@ -3,8 +3,8 @@
  */
 
 import type { BirthInput, ComputedChart } from './types'
-import { calculationSettingsSnapshot, CalculationProfileValidationError, resolveCalculationProfile } from './profiles'
-import { resolveAstronomyProvider } from './astronomy'
+import { calculationSettingsSnapshot } from './profiles'
+import { bindAstronomyForBirthInput } from './astronomy'
 import { resolveExternalSunriseReferences } from './sunrise'
 import { parseBirthTime } from './time'
 import { computeDivisionalCharts, vargaSignForLongitude } from './divisional'
@@ -26,18 +26,31 @@ import { computeYogas } from './yogas'
 
 // Re-export all types
 export type { BirthInput, ComputedChart } from './types'
-export type { CalculationProfile, CalculationProfileId, CalculationSettingsSnapshot } from './profiles'
+export type {
+  CalculationFeature,
+  CalculationPreset,
+  CalculationPresetId,
+  CalculationProfile,
+  CalculationProfileId,
+  CalculationSettings,
+  CalculationSettingsSnapshot,
+} from './profiles'
 export {
+  CalculationFeatureUnsupportedError,
   CalculationProfilePersistenceUnavailableError,
   CalculationProfileUnavailableError,
   CalculationProfileValidationError,
+  CalculationSettingsValidationError,
   calculationSettingsSnapshot,
   DEFAULT_CALCULATION_PROFILE_ID,
+  describeCalculationSettings,
   DRIK_LAHIRI_V1,
   resolveCalculationProfile,
+  resolveCalculationSettings,
   SURYA_SIDDHANTA_MAKARANDA_V1,
 } from './profiles'
-export type { AstronomyProvider } from './astronomy'
+export type { BoundAstronomy, ModelCapabilities, Observer } from './astronomy'
+export { assertFeatureSupported, bindAstronomy, bindAstronomyForBirthInput, observerFromBirthInput } from './astronomy'
 export type {
   PlanetPosition,
   NakshatraInfo,
@@ -118,27 +131,24 @@ export interface FullChartOptions {
  * Computes a complete Vedic chart from birth data.
  */
 export function computeFullChart(input: BirthInput, options: FullChartOptions = {}): ComputedChart {
-  const profile = resolveCalculationProfile(input.calculationProfile)
+  // Resolve the settings once (preset + sunrise mode, validated against the
+  // supported list) and bind the planetary model to the birth place. Every
+  // astronomical value below comes from this one binding.
   const sunriseMode = input.sunriseMode ?? 'precise'
-  if (profile.id === 'surya_siddhanta_makaranda_v1' && sunriseMode === 'jhora') {
-    throw new CalculationProfileValidationError(
-      profile.id,
-      'Sri Surya Siddhanta — Generalized Makaranda requires sunriseMode "precise"; the legacy JHora 06:00 convention is unavailable for this profile.'
-    )
-  }
-  const provider = resolveAstronomyProvider(profile)
+  const { resolved, astronomy } = bindAstronomyForBirthInput(input)
+  const preset = resolved.preset
 
   // Step 1: Julian Day (UT)
-  const julianDay = provider.birthInputToJulianDay(input)
+  const julianDay = astronomy.julianDayFromCivil(input)
 
   // Step 2: Ayanamsa
-  const ayanamsa = provider.getAyanamsa(julianDay)
+  const ayanamsa = astronomy.ayanamsaAt(julianDay)
 
   // Step 3: Ascendant
-  const ascendant = provider.computeAscendant(julianDay, input.latitude, input.longitude)
+  const ascendant = astronomy.ascendantAt(julianDay)
 
   // Step 4: Planetary positions
-  const planets = provider.computePlanets(julianDay, ascendant.signNumber)
+  const planets = astronomy.planetsAt(julianDay, ascendant.signNumber)
 
   // Step 5: Nakshatras — EXACTLY one entry per graha (9 entries). Everything
   // downstream that reasons about planet-to-planet nakshatra geometry
@@ -195,7 +205,7 @@ export function computeFullChart(input: BirthInput, options: FullChartOptions = 
   })
   const sunriseJulianDay = sunriseReferences.selected.sunriseJulianDay
   const sunriseFallback = sunriseReferences.selected.sunriseFallback
-  const sunLongitudeAtSunrise = provider.longitudeAt(sunriseJulianDay, 'Sun').longitude
+  const sunLongitudeAtSunrise = astronomy.longitudeAt(sunriseJulianDay, 'Sun').longitude
   let elapsedHoursSinceSunrise = (julianDay - sunriseJulianDay) * 24
   // Preserves the Drik/JHora pre-06:00 result: legacy mode intentionally keeps
   // same-day 06:00 as its raw anchor, then represents it as the prior civil-day
@@ -206,7 +216,7 @@ export function computeFullChart(input: BirthInput, options: FullChartOptions = 
   // sunriseMode. In JHora mode the precise external instant is separate, but
   // its Sun longitude still comes from the active provider.
   const preciseSunriseJulianDay = sunriseReferences.precise.sunriseJulianDay
-  let sunLongitudeAtPreciseSunrise = provider.longitudeAt(preciseSunriseJulianDay, 'Sun').longitude
+  const sunLongitudeAtPreciseSunrise = astronomy.longitudeAt(preciseSunriseJulianDay, 'Sun').longitude
   let elapsedHoursFromPreciseSunrise = (julianDay - preciseSunriseJulianDay) * 24
   if (elapsedHoursFromPreciseSunrise < 0) elapsedHoursFromPreciseSunrise += 24
 
@@ -286,7 +296,7 @@ export function computeFullChart(input: BirthInput, options: FullChartOptions = 
     input.latitude,
     input.longitude,
     transitReference.moonLongitude,
-    provider,
+    astronomy,
   )
 
   // Step 14: Deterministic relationship / strength modules (replaces LLM agents).
@@ -364,8 +374,8 @@ export function computeFullChart(input: BirthInput, options: FullChartOptions = 
 
   return {
     input,
-    calculationProfile: profile.id,
-    calculationSettings: calculationSettingsSnapshot(profile),
+    calculationProfile: preset?.id ?? null,
+    calculationSettings: calculationSettingsSnapshot(resolved, astronomy.componentVersions),
     sunriseMode: sunriseFallback ? 'jhora' : sunriseMode,
     sunriseFallback,
     julianDay,

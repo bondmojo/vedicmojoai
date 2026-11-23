@@ -10,7 +10,7 @@
  */
 
 import type { DivisionalChart, DivisionalPlacement, PlanetPosition } from './types'
-import { getSignName } from './planets'
+import { getSignName } from './zodiac'
 import { getVargaDignityLabel } from './dignity'
 
 /**

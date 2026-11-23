@@ -56,7 +56,7 @@ import {
   getPlanetsInHouse,
   computeGrahaDrishti,
 } from '@/engine/compute/relationships'
-import { getSignName } from '@/engine/compute/planets'
+import { getSignName } from '@/engine/compute/zodiac'
 
 // ─── Loosely-typed view of the category chart data this digest reads ──────
 

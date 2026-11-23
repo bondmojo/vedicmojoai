@@ -13,8 +13,12 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { computeVarshaphal } from '@/engine/compute/varshaphal'
 import { resolveRequestUser } from '@/lib/auth'
-import { resolveAstronomyProvider } from '@/engine/compute/astronomy'
-import { CalculationProfileUnavailableError, resolveCalculationProfile } from '@/engine/compute/profiles'
+import { capabilitiesForSettings } from '@/engine/compute/astronomy'
+import {
+  CalculationProfileUnavailableError,
+  CalculationProfileValidationError,
+  resolveCalculationSettings,
+} from '@/engine/compute/profiles'
 import { normalizeBirthTime } from '@/engine/compute/time'
 
 const VarshaphalInputSchema = z.object({
@@ -52,9 +56,11 @@ export async function POST(request: NextRequest) {
 
     const input = parsed.data
     const time = normalizeBirthTime(input.time)
-    // Task 4 owns the independent SSS Varshaphal convention. Resolve here so
-    // an SSS request cannot accidentally use the legacy Drik calculation.
-    resolveAstronomyProvider(resolveCalculationProfile(input.calculationProfile))
+    // Resolve and validate the settings, and fail closed when their planetary
+    // model is not registered, before any Drik Varshaphal computation.
+    capabilitiesForSettings(
+      resolveCalculationSettings({ calculationProfile: input.calculationProfile, sunriseMode: input.sunriseMode }).settings
+    )
 
     const [birthYear] = input.date.split('-').map(Number)
     if (input.varshaYear < birthYear) {
@@ -77,6 +83,12 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ success: true, varshaphal })
   } catch (error) {
+    if (error instanceof CalculationProfileValidationError) {
+      return NextResponse.json(
+        { error: 'Invalid input', message: error.message, code: error.code, axis: error.axis, calculationProfile: error.calculationProfile },
+        { status: 400 }
+      )
+    }
     if (error instanceof CalculationProfileUnavailableError) {
       return NextResponse.json(
         { error: error.message, code: error.code, calculationProfile: error.calculationProfile },

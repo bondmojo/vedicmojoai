@@ -27,9 +27,9 @@ export interface BirthInput {
    */
   sunriseMode?: 'precise' | 'jhora'
   /**
-   * Explicit astronomical calculation standard. Omitting it preserves the
-   * existing Drik/Lahiri behavior. The SSS profile is registered now but is
-   * unavailable until its standalone provider is implemented.
+   * Calculation preset. Omitting it preserves the existing Drik/Lahiri
+   * behavior. Resolved together with `sunriseMode` into a validated settings
+   * record (engine/compute/profiles.ts).
    */
   calculationProfile?: CalculationProfileId
 }
@@ -783,8 +783,12 @@ export interface VarshaphalResult {
 
 export interface ComputedChart {
   input: BirthInput
-  /** The resolved immutable profile, always explicit in a computed result. */
-  calculationProfile: CalculationProfileId
+  /**
+   * The preset the settings came from (null only for a future custom
+   * settings combination). Feature code reads `calculationSettings`, not this.
+   */
+  calculationProfile: CalculationProfileId | null
+  /** Settings record, preset and component versions — the reproduction contract. */
   calculationSettings: CalculationSettingsSnapshot
   sunriseMode: 'precise' | 'jhora'
   /** true when precise sunrise was requested but swe_rise_trans failed — 6 AM was used instead */

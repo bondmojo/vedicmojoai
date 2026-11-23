@@ -11,7 +11,7 @@
  */
 
 import type { AshtakavargaHouseEntry, AshtakavargaResult, PlanetPosition } from './types'
-import { getSignName } from './planets'
+import { getSignName } from './zodiac'
 
 // ─── Benefic-Point Tables (BPHS) ───────────────────────────────────
 

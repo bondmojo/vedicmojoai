@@ -25,7 +25,7 @@
  * All angular inputs are sidereal (Lahiri) longitudes in degrees.
  */
 
-import { getSignName } from './planets'
+import { getSignName } from './zodiac'
 import type {
   PlanetPosition,
   DivisionalChart,

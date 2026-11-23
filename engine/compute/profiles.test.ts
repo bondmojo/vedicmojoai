@@ -1,13 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import {
+  assertSupportedSettings,
   calculationSettingsSnapshot,
   CalculationProfileUnavailableError,
   CalculationProfileValidationError,
+  CalculationSettingsValidationError,
+  describeCalculationSettings,
   DRIK_LAHIRI_V1,
+  hasLegacyPersistedIdentity,
+  parseCalculationSettings,
+  presetForSettings,
   resolveCalculationProfile,
+  resolveCalculationSettings,
+  SUPPORTED_CALCULATION_SETTINGS,
   SURYA_SIDDHANTA_MAKARANDA_V1,
+  type CalculationSettings,
 } from './profiles'
-import { resolveAstronomyProvider } from './astronomy'
+import { bindAstronomy } from './astronomy'
 import {
   birthInputToPreciseUtcInstant,
   birthInputToUtcDate,
@@ -18,12 +27,95 @@ import { SURYA_SIDDHANTA_MAKARANDA_FIXTURES } from './__fixtures__/suryaSiddhant
 import { computeFullChart } from './index'
 
 describe('calculation profiles', () => {
-  it('defines immutable Drik and approved SSS/Makaranda profiles', () => {
+  it('defines immutable Drik and approved SSS/Makaranda presets as settings records', () => {
     expect(resolveCalculationProfile()).toBe(DRIK_LAHIRI_V1)
-    expect(SURYA_SIDDHANTA_MAKARANDA_V1.nodeModel).toBe('mean')
-    expect(SURYA_SIDDHANTA_MAKARANDA_V1.ayanamsa).toBe('sri_surya_siddhanta')
-    expect(SURYA_SIDDHANTA_MAKARANDA_V1.vimshottari.yearBasis).toBe('true_sidereal_solar_revolution')
+    expect(SURYA_SIDDHANTA_MAKARANDA_V1.settings).toEqual({
+      planetaryModel: 'sss_makaranda',
+      ayanamsa: { id: 'sss', adjustmentArcseconds: 0 },
+      nodeModel: 'mean',
+      houseSystem: 'whole_sign',
+      sunrise: 'sss_disc_centre',
+      vimshottariYearBasis: 'true_sidereal_solar_revolution',
+    })
+    expect(DRIK_LAHIRI_V1.settings).toEqual({
+      planetaryModel: 'drik',
+      ayanamsa: { id: 'lahiri', adjustmentArcseconds: 0 },
+      nodeModel: 'true',
+      houseSystem: 'whole_sign',
+      sunrise: 'precise_swiss',
+      vimshottariYearBasis: 'gregorian_mean',
+    })
+    expect(Object.isFrozen(SURYA_SIDDHANTA_MAKARANDA_V1.settings)).toBe(true)
+    expect(Object.isFrozen(SURYA_SIDDHANTA_MAKARANDA_V1.settings.ayanamsa)).toBe(true)
     expect(Object.isFrozen(calculationSettingsSnapshot(SURYA_SIDDHANTA_MAKARANDA_V1))).toBe(true)
+    expect(calculationSettingsSnapshot(SURYA_SIDDHANTA_MAKARANDA_V1)).toMatchObject({
+      preset: 'surya_siddhanta_makaranda_v1',
+      presetVersion: '1.0.0',
+      settings: SURYA_SIDDHANTA_MAKARANDA_V1.settings,
+    })
+  })
+
+  it('maps the input sunrise mode onto the sunrise axis from the preset table', () => {
+    expect(resolveCalculationSettings({}).settings).toBe(DRIK_LAHIRI_V1.settings)
+    expect(resolveCalculationSettings({ sunriseMode: 'jhora' }).settings.sunrise).toBe('jhora_6am')
+    expect(resolveCalculationSettings({ calculationProfile: 'surya_siddhanta_makaranda_v1' }).settings)
+      .toBe(SURYA_SIDDHANTA_MAKARANDA_V1.settings)
+    try {
+      resolveCalculationSettings({ calculationProfile: 'surya_siddhanta_makaranda_v1', sunriseMode: 'jhora' })
+      expect.unreachable()
+    } catch (error) {
+      expect(error).toBeInstanceOf(CalculationSettingsValidationError)
+      expect(error).toMatchObject({ axis: 'sunrise', code: 'CALCULATION_SETTINGS_UNSUPPORTED' })
+    }
+  })
+
+  it('accepts exactly the two presets and names the first unsupported axis otherwise', () => {
+    expect(SUPPORTED_CALCULATION_SETTINGS).toHaveLength(3)
+    for (const settings of SUPPORTED_CALCULATION_SETTINGS) {
+      expect(() => assertSupportedSettings(settings)).not.toThrow()
+      expect(presetForSettings(settings)).not.toBeNull()
+    }
+    const cases: Array<[Partial<CalculationSettings>, string]> = [
+      [{ ayanamsa: { id: 'sss', adjustmentArcseconds: 0 } }, 'ayanamsa'],
+      [{ ayanamsa: { id: 'lahiri', adjustmentArcseconds: 1 } }, 'ayanamsa.adjustmentArcseconds'],
+      [{ nodeModel: 'mean' }, 'nodeModel'],
+      [{ sunrise: 'sss_disc_centre' }, 'sunrise'],
+      [{ vimshottariYearBasis: 'true_sidereal_solar_revolution' }, 'vimshottariYearBasis'],
+    ]
+    for (const [override, axis] of cases) {
+      const settings = { ...DRIK_LAHIRI_V1.settings, ...override } as CalculationSettings
+      expect(() => assertSupportedSettings(settings)).toThrow(CalculationSettingsValidationError)
+      try {
+        assertSupportedSettings(settings)
+      } catch (error) {
+        expect(error).toMatchObject({ axis })
+      }
+    }
+    expect(() => parseCalculationSettings({ ...SURYA_SIDDHANTA_MAKARANDA_V1.settings, nodeModel: 'true' }))
+      .toThrow(expect.objectContaining({ axis: 'nodeModel' }))
+    expect(() => parseCalculationSettings({ ...DRIK_LAHIRI_V1.settings, planetaryModel: 'kp' }))
+      .toThrow(expect.objectContaining({ axis: 'planetaryModel' }))
+    expect(parseCalculationSettings(JSON.parse(JSON.stringify(SURYA_SIDDHANTA_MAKARANDA_V1.settings))))
+      .toEqual(SURYA_SIDDHANTA_MAKARANDA_V1.settings)
+  })
+
+  it('derives labels from the settings axes', () => {
+    expect(describeCalculationSettings(DRIK_LAHIRI_V1.settings)).toEqual({
+      system: 'Drik (Swiss Ephemeris)',
+      ayanamsa: 'Lahiri',
+      vimshottariYearBasis: 'Gregorian mean year (365.2425 days)',
+    })
+    expect(describeCalculationSettings(SURYA_SIDDHANTA_MAKARANDA_V1.settings)).toEqual({
+      system: 'Sri Surya Siddhanta — Generalized Makaranda',
+      ayanamsa: 'Sri Surya Siddhanta',
+      vimshottariYearBasis: 'True sidereal solar years',
+    })
+  })
+
+  it('keeps legacy Drik dedup identity for Drik settings only', () => {
+    expect(hasLegacyPersistedIdentity(DRIK_LAHIRI_V1.settings)).toBe(true)
+    expect(hasLegacyPersistedIdentity(resolveCalculationSettings({ sunriseMode: 'jhora' }).settings)).toBe(true)
+    expect(hasLegacyPersistedIdentity(SURYA_SIDDHANTA_MAKARANDA_V1.settings)).toBe(false)
   })
 
   it('rejects an unknown runtime profile with a typed validation error instead of returning undefined', () => {
@@ -38,10 +130,12 @@ describe('calculation profiles', () => {
     }
   })
 
-  it('never falls back from the registered SSS profile to Drik', () => {
-    expect(() => resolveAstronomyProvider(SURYA_SIDDHANTA_MAKARANDA_V1)).toThrow(
-      CalculationProfileUnavailableError
-    )
+  it('never falls back from the SSS preset to Drik while its model is unregistered', () => {
+    expect(() => bindAstronomy(SURYA_SIDDHANTA_MAKARANDA_V1.settings, {
+      latitude: 24.88,
+      eastLongitude: 74.62,
+      timezoneHoursEast: 5.5,
+    })).toThrow(CalculationProfileUnavailableError)
   })
 
   it('rejects the legacy JHora sunrise convention for the SSS profile before provider use', () => {

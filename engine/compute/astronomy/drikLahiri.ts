@@ -8,20 +8,34 @@
 
 import path from 'path'
 import swisseph from 'swisseph-v2'
-import { DRIK_LAHIRI_V1 } from '../profiles'
+import { DRIK_LAHIRI_V1, type CalculationSettings } from '../profiles'
 import { parseBirthTime } from '../time'
 import type { BirthInput, PlanetPosition } from '../types'
+import {
+  normalizeLongitude,
+  SIGNS,
+  signNumberForLongitudeExact,
+  wrapLongitudeExact,
+} from '../zodiac'
 import type {
   AstronomyAscendant,
   AstronomyBody,
   AstronomyLongitudeSample,
   AstronomyProvider,
+  BoundAstronomy,
+  ModelCapabilities,
+  Observer,
+  PlanetaryModel,
 } from './types'
 
-export const SIGNS = [
-  'Aries', 'Taurus', 'Gemini', 'Cancer', 'Leo', 'Virgo',
-  'Libra', 'Scorpio', 'Sagittarius', 'Capricorn', 'Aquarius', 'Pisces',
-] as const
+// Pure helpers moved to ../zodiac; re-exported for existing imports.
+export {
+  normalizeLongitude,
+  SIGNS,
+  signNumberForLongitude,
+  signNumberForLongitudeExact,
+  wrapLongitudeExact,
+} from '../zodiac'
 
 const BODY_IDS: Readonly<Record<Exclude<AstronomyBody, 'Ketu'>, number>> = {
   Sun: swisseph.SE_SUN,
@@ -53,49 +67,6 @@ export function ensureDrikEphemerisPath(): void {
 function setLahiriSiderealMode(): void {
   ensureDrikEphemerisPath()
   swisseph.swe_set_sid_mode(swisseph.SE_SIDM_LAHIRI, 0, 0)
-}
-
-/**
- * Modulo wrap used by the transit and Gochar accessors, which have always
- * normalized this way (`normLong` in the pre-extraction `transits.ts` /
- * `gochar.ts`). Not bit-exact for an already-in-range double — see
- * {@link wrapLongitudeExact}.
- */
-export function normalizeLongitude(longitude: number): number {
-  return ((longitude % 360) + 360) % 360
-}
-
-/**
- * Wrap used by the natal placement path, where it must be a bit-exact no-op for
- * a longitude already in [0, 360).
- *
- * The pre-extraction `computePlanetPositions` normalized with a branch
- * (`if (lon < 0) lon += 360; if (lon >= 360) lon -= 360`) and `computeAscendant`
- * did not normalize at all, so both left an in-range double untouched.
- * `normalizeLongitude` does not: its intermediate `longitude + 360` crosses a
- * binade and drops low mantissa bits, perturbing in-range values by ~1 ULP
- * (~6e-14°). That is far below any display or acceptance tolerance, but natal
- * longitudes feed `Math.floor(lon / 30)` sign and nakshatra boundaries, so the
- * exact form is retained here rather than rounded first.
- */
-export function wrapLongitudeExact(longitude: number): number {
-  if (longitude >= 0 && longitude < 360) return longitude
-  const wrapped = longitude % 360
-  if (wrapped >= 0) return wrapped
-  // A tiny negative magnitude rounds `wrapped + 360` up to exactly 360, which is
-  // out of range. The legacy branchy form caught this with its second `if`; keep
-  // that behavior so the result is always in [0, 360).
-  const shifted = wrapped + 360
-  return shifted < 360 ? shifted : 0
-}
-
-export function signNumberForLongitude(longitude: number): number {
-  return Math.floor(normalizeLongitude(longitude) / 30) + 1
-}
-
-/** Sign number from an exactly-wrapped longitude. See {@link wrapLongitudeExact}. */
-export function signNumberForLongitudeExact(longitude: number): number {
-  return Math.floor(wrapLongitudeExact(longitude) / 30) + 1
 }
 
 export function getDrikBodyForSwissId(id: number): AstronomyBody {
@@ -418,7 +389,6 @@ export function findDrikSolarReturnJulianDay(natalSunLongitude: number, seedJuli
 }
 
 export const drikLahiriProvider: AstronomyProvider = Object.freeze({
-  profile: DRIK_LAHIRI_V1,
   birthInputToJulianDay: drikBirthInputToJulianDay,
   dateToJulianDay: drikDateToJulianDay,
   julianDayToDate: drikJulianDayToDate,
@@ -430,3 +400,97 @@ export const drikLahiriProvider: AstronomyProvider = Object.freeze({
   computePlanets: computeDrikPlanets,
   longitudeAt: rawLongitudeAt,
 })
+
+// ─── Planetary-model adapter (Task 3.0) ─────────────────────────────
+
+export const DRIK_MODEL_VERSION = '1.0.0'
+
+const DRIK_CAPABILITIES: ModelCapabilities = Object.freeze({
+  retrogradeRule: 'speed_sign',
+  speeds: 'ephemeris',
+  sunriseEvents: 'swiss_rise',
+  vimshottariYearBases: Object.freeze(['gregorian_mean'] as const),
+  fractionalDashas: true,
+  charaDasha: true,
+  varshaphal: true,
+  gocharRange: true,
+  durationAnalysis: true,
+  sunrisePoints: 'legacy_drik_formulas',
+  kundaLagna: true,
+  strengthsJhoraVerification: 'unlabelled_legacy',
+  houseCusps: false,
+})
+
+function assertDrikSettings(settings: CalculationSettings): void {
+  if (settings.planetaryModel !== 'drik') {
+    throw new RangeError(`The Drik model cannot bind planetary model ${settings.planetaryModel}`)
+  }
+  // Only Swiss Lahiri with no adjustment and true nodes are implemented here.
+  if (settings.ayanamsa.id !== 'lahiri' || settings.ayanamsa.adjustmentArcseconds !== 0) {
+    throw new RangeError(`The Drik model has no ${settings.ayanamsa.id} ayanamsa implementation`)
+  }
+  if (settings.nodeModel !== 'true') {
+    throw new RangeError('The Drik model implements true nodes only')
+  }
+}
+
+/**
+ * The existing Swiss/Lahiri path behind the observer-bound interface. Every
+ * method delegates to the functions above, so the numbers are bit-identical
+ * to the location-free `drikLahiriProvider`. Drik planets ignore the observer;
+ * only the ascendant reads it, exactly as `computeAscendant(jd, lat, lon)` did.
+ */
+export const drikPlanetaryModel: PlanetaryModel = Object.freeze({
+  id: 'drik' as const,
+  version: DRIK_MODEL_VERSION,
+  capabilitiesFor(settings: CalculationSettings): ModelCapabilities {
+    assertDrikSettings(settings)
+    return DRIK_CAPABILITIES
+  },
+  bind(settings: CalculationSettings, observer: Observer): BoundAstronomy {
+    assertDrikSettings(settings)
+    const bound: BoundAstronomy = {
+      settings,
+      observer: Object.freeze({ ...observer }),
+      capabilities: DRIK_CAPABILITIES,
+      componentVersions: Object.freeze({ planetaryModel: `drik@${DRIK_MODEL_VERSION}`, ayanamsa: 'lahiri@swiss' }),
+      julianDayFromCivil: (input) => drikBirthInputToJulianDay(input as BirthInput),
+      dateToJulianDay: drikDateToJulianDay,
+      julianDayToDate: drikJulianDayToDate,
+      ayanamsaAt: (julianDay) => drikLahiriProvider.getAyanamsa(julianDay),
+      ascendantAt: (julianDay) => computeDrikAscendant(julianDay, observer.latitude, observer.eastLongitude),
+      planetsAt: computeDrikPlanets,
+      longitudeAt(julianDay, body) {
+        const sample = rawLongitudeAt(julianDay, body)
+        return { ...sample, retrograde: sample.longitudeSpeed < 0 }
+      },
+      dayEvents() {
+        throw new Error(
+          'The Drik model keeps its legacy sunrise path (engine/compute/sunrise.ts); sunrise/sunset events are an SSS capability.'
+        )
+      },
+    }
+    return Object.freeze(bound)
+  },
+})
+
+/**
+ * A Drik binding for longitude-only callers (Gochar range, Sade Sati scans)
+ * that have no observer. Drik planet longitudes ignore the observer, so this is
+ * exactly the location-free `drikLahiriProvider.longitudeAt` path; anything
+ * observer-dependent fails loudly instead of using a made-up place. Drik only:
+ * there is no location-free SSS binding (memo §2).
+ */
+export const drikLongitudeOnlyAstronomy: BoundAstronomy = (() => {
+  const bound = drikPlanetaryModel.bind(DRIK_LAHIRI_V1.settings, {
+    latitude: Number.NaN,
+    eastLongitude: Number.NaN,
+    timezoneHoursEast: 0,
+  })
+  return Object.freeze({
+    ...bound,
+    ascendantAt(): never {
+      throw new Error('drikLongitudeOnlyAstronomy has no observer; bind the Drik model to a place for an ascendant.')
+    },
+  })
+})()

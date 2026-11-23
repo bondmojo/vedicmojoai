@@ -1,9 +1,11 @@
 /**
  * Compatibility façade for the historic Drik/Lahiri helpers.
  *
- * New profile-aware code must use `astronomy/` directly. This module remains so
- * existing derived modules (notably Varshaphal) retain their public imports
- * while the Swiss-Ephemeris implementation lives in one provider module.
+ * New settings-aware code must use a bound model from `astronomy/` directly.
+ * This module remains so Drik-only modules (notably Varshaphal, which is
+ * capability-gated for other models) retain their public imports while the
+ * Swiss-Ephemeris implementation lives in one provider module. Pure zodiac
+ * helpers moved to `./zodiac`, so importing them no longer loads Swiss.
  */
 
 import {
@@ -12,10 +14,12 @@ import {
   drikJulianDayToLocalCivil,
   drikLahiriProvider,
   findDrikSolarReturnJulianDay,
-  SIGNS,
   siderealDrikSunLongitude,
 } from './astronomy/drikLahiri'
 import type { BirthInput, PlanetPosition } from './types'
+
+// Pure helpers live in ./zodiac (no native module). Re-exported for old imports.
+export { getSignName, longitudeToSign, SIGNS } from './zodiac'
 
 export function birthInputToJulianDay(input: BirthInput): number {
   return drikBirthInputToJulianDay(input)
@@ -64,12 +68,3 @@ export function getAyanamsa(julianDay: number): number {
   return drikLahiriProvider.getAyanamsa(julianDay)
 }
 
-export function getSignName(signNumber: number): string {
-  return SIGNS[((signNumber - 1) % 12 + 12) % 12]
-}
-
-export function longitudeToSign(longitude: number): number {
-  return Math.floor((((longitude % 360) + 360) % 360) / 30) + 1
-}
-
-export { SIGNS }
