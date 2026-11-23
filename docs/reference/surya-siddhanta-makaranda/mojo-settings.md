@@ -63,9 +63,18 @@ The SSS sunrise (memo §7) uses:
 For Mojo it falls at about 05:46:37 IST. The Swiss rise is about 3.7 minutes
 different, which moves Bhava/Hora Lagna by 24′–55′.
 
-Special lagnas add the SSS Sun at that sunrise to the **mean-time** elapsed since
-it. With that rule India's Bhava/Hora match exactly, and Mojo's Bhava/Hora/Ghati
-are within 0.1–0.5″. The legacy JHora 06:00 sunrise option is not an SSS fallback.
+*Revised 2026-11-23.* The sunrise **instant** that special lagnas and upagrahas
+use comes from JHora's event search (memo §11.1): the UT instant at which the
+SSS Lagna reaches the SSS Sun. Elapsed time is clock time from that instant.
+- India's Bhava/Hora match exactly.
+- Mojo's Bhava/Hora/Ghati match to 0.01″ when sunrise is 6 ms after the exact
+  root, which is where JHora's search lands. Gulika and Mandi match within 0.1″.
+- Mojo's natal screen shows the Vedic weekday as Saturday. That is why Gulika
+  falls at sunrise: Saturn's part is the first eighth of a Saturday.
+
+The JHora sunrise definition (disc centre, limb, refraction) does apply in SSS
+mode, as an offset in that search; both fixtures match the disc centre. The
+legacy JHora 06:00 sunrise option is not an SSS fallback.
 
 For pre-sunrise births, the anchor is the preceding civil day's SSS sunrise.
 India is a midnight birth, so it provides that regression oracle.

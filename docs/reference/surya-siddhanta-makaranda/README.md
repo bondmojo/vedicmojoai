@@ -17,8 +17,12 @@ been checked.
   authoritative formula source. It covers the day count, mean places, corrections,
   equation of time, ayanamsa, sunrise, Lagna and the dasha year search. It
   reproduces both fixtures to 0.01″, with dasha boundaries within ±2 s.
+  Sunrise-based points (special lagnas, Pranapada, Gulika, Mandi) are within
+  0.1″ (memo §11, added 2026-11-23).
 - [SSS implementation review](sss-implementation-review-2026-11-22.md) — how the
-  existing SSS spec and code compared with JHora 8.0, and what was fixed.
+  existing SSS spec and code compared with JHora 8.0, and what was fixed. It now
+  also holds the second review (2026-11-23, section F), with dated status notes
+  on the first review's items.
 - [JHora settings and fixture transcription](fixtures.md) — approved calculation
   contract, decoded `.jhd` inputs and field formats, displayed longitudes,
   Vimshottari outputs and dated transcription corrections.
@@ -36,7 +40,8 @@ Sri Surya Siddhanta — generalized Makaranda
 Sri Surya Siddhanta ayanamsa (no additional adjustment)
 Mean nodes
 Whole-sign houses
-SSS siddhantic sunrise (JHora 8.0's own, memo §7) for the Lagna and special lagnas
+SSS siddhantic sunrise (memo §7) inside the Lagna; sunrise/sunset instants by
+JHora's event search (memo §11.1) for special lagnas, upagrahas and day/night
 Vimshottari: Janma Tara (Moon), D1, Krittika allocated to Sun,
 zodiacal forward sequence, true sidereal solar years (JHora year type 3, memo §9)
 ```

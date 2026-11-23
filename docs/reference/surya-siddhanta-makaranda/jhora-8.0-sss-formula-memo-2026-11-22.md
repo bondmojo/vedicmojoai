@@ -2,7 +2,13 @@
 
 > Repository copy, 2026-11-22, of the memo kept outside the repo with the JHora analysis workspace. It is the authoritative formula source for `surya_siddhanta_makaranda_v1`. See `sss-implementation-review-2026-11-22.md` for how the existing SSS work was checked against it.
 
-**Status:** traced and checked against JHora output, 2026-11-22.
+**Status:** traced and checked against JHora output, 2026-11-22. Updated 2026-11-23 after the spec review:
+- the observer-longitude dependence (§2);
+- the SSS ayanamsa under Drik (§6);
+- loop and latitude limits (§7, §8);
+- partial house cusps (§8);
+- the sunrise/sunset event search, special lagnas and upagrahas (§11);
+- a fifth fixture correction (§10).
 **Source:** static analysis of `jhora.exe` (Jagannatha Hora 8.0, About dialog "Version 8.0") with Ghidra 12.2. The program was never run.
 **Decision on record:** on 2026-11-20 the VedicMojoAI owner chose to obtain JHora's SSS formulas by tracing `jhora.exe`. That reverses the SSS spec's "do not decompile or copy JHora" rule. JHora's licence has not been checked: the installer contains no licence or EULA file.
 
@@ -53,6 +59,12 @@ Notation:
   - This equals `JD − 588465.5 + eastLon/360`: days since the Kali epoch, counted in local mean time from midnight.
 - `y = (−L_stored) − 75.7684565`.
   - This is the desantara in degrees: east longitude minus Ujjain.
+- **Every SSS value depends on the observer's east longitude** [follows from §2–§3; added 2026-11-23]. `x` adds eastLon/360 days, and the §3 desantara term takes back `Rᵢ/4320000 × y/360` degrees. That is not the body's daily motion, so the two don't cancel:
+  - A body shifts by (daily motion − Rᵢ/4320000) × y/360 degrees.
+  - Moon: −0.1925° × y/360. That is about −2.8″ at Delhi (y ≈ +1.45°) and about +4.8′ at New York (y ≈ −150°).
+  - Sun: −0.0144° × y/360, about 22″ at New York.
+  - The ayanamsa `f(x′)` moves 0.148″ a day, so it varies by up to about 0.15″ with longitude.
+  - So every SSS evaluation, including transits and the §9 dasha search, needs the observer's east longitude (and latitude for the Lagna and sunrise). A location-free "longitude at instant" cannot give JHora's values.
 
 ## 3. Mean places, apogees and anomalies — `FUN_004bf030` [code, verified]
 
@@ -180,6 +192,12 @@ The retrograde test also has an upper limit of 360 minus the lower one, which ne
 
 **Not used:** Swiss Ephemeris' `SE_SIDM_SURYASIDDHANTA` plays no part.
 
+**SSS ayanamsa with the Drik model** [code, `FUN_0049aaa0`; not checked against a JHora display; added 2026-11-23]:
+- JHora enters this day-count block when the SSS model is on **or** when the active ayanamsa is the SSS one (id 18).
+- With Drik planets and the SSS ayanamsa, it computes `x` and `x′` for the chart exactly as in §2 and §5. The §5 equation of time still uses the SSS Sun's mean and anomaly.
+- The ayanamsa is `f(x′)` plus the user adjustment.
+- So Drik + SSS ayanamsa also depends on the observer's longitude (§2).
+
 ## 7. SSS sunrise — `FUN_004bf760` [code, used for the Lagna, verified indirectly]
 
 For civil day `d = trunc(X)`, starting with `h = 6`:
@@ -193,6 +211,10 @@ For civil day `d = trunc(X)`, starting with `h = 6`:
 8. Repeat until `|Δh| ≤ 1.1574074074074074e−06`.
 
 The result is in local apparent hours.
+
+- JHora sets **no iteration limit** on this loop [code].
+- Because |δ| ≤ 24°, `|p| < 1` whenever |φ| < 66°. The 900-pala branch and the undefined `p ≤ −1` case only arise at |φ| ≥ 66°, where the §8 Lagna is undefined anyway.
+- This sunrise is used **inside the Lagna machinery only**. The sunrise and sunset instants used for special lagnas, upagrahas and day/night come from the event search in §11.1.
 
 ## 8. Lagna — `FUN_0049aaa0`, `FUN_004bfd60`, `FUN_004bfa50`, `FUN_004bf960` [code, verified]
 
@@ -227,6 +249,21 @@ The result is in local apparent hours.
    - **Do not iterate to full convergence.** JHora stops at this tolerance, and converging further moves the Lagna by up to about 0.4″.
 
 **Lagna = N((N(L) + Sun_now) − Sun_sr)**, plus the mixing correction from §6. `Sun_now` and `Sun_sr` are the §4 Sun at day counts `x′` and `x′ + (J₁ − J_birth)`, with no further equation of time.
+
+**Limits** [code; added 2026-11-23]:
+- ρ takes `asin(tan φ · tan δ)` with |δ| up to 24°. For |φ| ≥ 66° (tan|φ| · tan 24° ≥ 1) the Lagna is undefined; JHora's atan form of asin yields NaN.
+- The solve loop has no iteration limit.
+
+**Other house cusps** [code, partly traced, not verified; added 2026-11-23]. The same SSS block also fills a cusp table:
+- **SSS sunset** (`FUN_004bfec0`, asked for the point 180° from the Sun):
+  1. Take the §7 sunrise of the day and of the next day.
+  2. Convert the sunrise to mean time with a single equation-of-time step, using the Sun's mean and anomaly at the apparent sunrise.
+  3. Iterate a damped search (factor 0.5) for the time after that sunrise at which OA(Sun + 180°) − OA(Sun) equals the scaled elapsed time.
+- **MC** (`FUN_004bfc00`): solved like the Lagna, but in right ascension (the latitude term dropped). The elapsed time is measured from local noon, the midpoint of SSS sunrise and sunset. For a birth before noon, the previous day's noon is used.
+- **IC** = MC + 180°.
+- **Intermediate cusps:** the quadrants are trisected, starting with cusp 2 = Lagna + (IC − Lagna)/3.
+- The §6 mixing correction is added to each cusp.
+- VedicMojoAI does not need these while it uses whole-sign houses. They matter for an SSS house system or KP-style cusps.
 
 ## 9. Vimshottari dates with "Using true sidereal solar years" — `FUN_0049dae0`, `FUN_0049dc20`, `FUN_0049c130` [code, verified within ±2 s]
 
@@ -287,18 +324,58 @@ The throwaway implementation that produced these checks is not part of this repo
 - India birth time is **00:00:01.002**, not 00:00:00.6012.
 - India Mars–Saturn PD **Moon starts 2027-05-25 14:32:38**, not 14:32:23. The screenshot shows 14:32:38.
 - Mojo Venus MD: **Rahu AD ends and Jupiter AD starts 2016-12-06 06:25:34**, not 06:25:54.
+- *(2026-11-23)* Mojo **Bhrigu Bindu is Libra 16°42′54.86″**, not 16°26′54.86″. The additional-points screenshot shows 16°42′.
 
 **Clean-room check, 2026-11-22.** An implementer who saw only this memo, not the decompiled code or my scratch scripts, reproduced every longitude and both Lagnas within 0.005″. Its mahadasha starts were all within ±0.92 s, and every §12 scalar was bit-identical. The ambiguities it reported are now resolved in §1, §4, §5, §6, §7, §8 and §9.
 
-## 11. Not covered yet
+## 11. Sunrise and sunset instants, special lagnas and upagrahas; what is still not covered
 
-- **Special lagnas** (Bhava, Hora, Ghati, Vighati, etc.), **Mandi/Gulika** and the other upagrahas in SSS mode. Partial finding, checked numerically but not traced in code [verified/inferred]:
-  - Bhava, Hora and Ghati Lagna = SSS Sun at the §7 SSS sunrise (the §4 Sun at the sunrise's apparent day count) + elapsed time × 15°, 30° or 75° per hour.
-  - The **elapsed time is mean time**: (J_birth − J₁) − EoT_birth + EoT_sunrise. The sunrise's mean time was found by solving m + EoT(m) = apparent sunrise.
-  - India's Bhava and Hora match exactly. Mojo's Bhava, Hora and Ghati are within 0.1–0.5″, so the exact equation-of-time-at-sunrise step still needs tracing (the sunrise path in `FUN_004a1350` reads the SSS switch).
-  - Swiss-Ephemeris sunrise plus the SSS Sun is wrong by 24′–55′.
-  - Sun-derived points (Dhooma, Vyatipata) and the Moon/Lagna-derived Indu, Varnada and Sree Lagna follow directly from the SSS values. Bhrigu Bindu did not match a plain Moon–Rahu midpoint.
-- **House cusps** other than the Lagna, including the "SSS house system" (house type 11). VedicMojoAI uses whole signs, which only needs the Lagna.
+*Rewritten 2026-11-23. The earlier version of this section said the special-lagna sunrise step was untraced and that Bhrigu Bindu did not match. Both are now resolved.*
+
+### 11.1 Sunrise and sunset instants — `FUN_004a1350` → `FUN_0049c0d0` → `FUN_0049c130` [code; verified numerically]
+
+In SSS mode, the sunrise and sunset **instants** used for the day/night split, the weekday, special lagnas and upagrahas are found by an **event search**. It is the same search routine as the §9 dasha search, with straddle thresholds 240/120. At each trial UT instant it compares the SSS Lagna (§8, full chain) with the SSS Sun (§2–§5, full chain):
+- **Sunrise:** the instant the Lagna reaches the Sun.
+- **Sunset:** the instant the Lagna reaches the Sun + 180°.
+- JHora searches for the day's sunrise, its sunset and the next sunrise.
+- **Sunrise definition offset.** JHora's sunrise-definition setting adds an offset `h₀`:
+  - 0 for the disc centre;
+  - 0.2680986783777464°;
+  - 0.834765345044413°.
+
+  The sign convention for `h₀ ≠ 0` was not traced. Both fixtures match `h₀ = 0`.
+- These are UT instants, so the time from sunrise to birth is **plain clock time**. This replaces the 2026-11-22 "mean-time elapsed" reading: the two describe the same quantity, and the residual came from the search, not from the equation of time.
+- **Precision.** Like §9, the search returns the later end of its final bracket. Its start point, step and tolerance in this mode were not traced, so the result lies a few milliseconds after the exact root:
+  - India's points match at the exact root.
+  - Mojo's match when sunrise is 6.2 ms later.
+  - Two JHora screens show the same Mojo points 0.01″ apart (fixtures.md).
+- **Recommended tolerance for sunrise-based points: 0.1″.**
+
+### 11.2 Points [verified numerically unless marked]
+
+`S` = SSS Sun at the sunrise instant. `e` = hours from that sunrise to the birth, by the clock. The Vedic day starts at the sunrise before the birth.
+
+| Point | Rule | Check (residual at the exact root → with the 6.2 ms Mojo offset) |
+|---|---|---|
+| Bhava Lagna | `S + 15°·e` | India 0.00″. Mojo 0.09″ → 0.00″ |
+| Hora Lagna | `S + 30°·e` | India 0.00″. Mojo 0.19″ → 0.00″ |
+| Ghati Lagna | `S + 75°·e` | Mojo 0.48″ → 0.01″ |
+| Vighati Lagna | `S + 300°·e` (2° per vighati) | Mojo 1.90″ → 0.04″ |
+| Pranapada | natal SSS Sun + `300°·e` + 0°, 240° or 120° when the natal Sun is in a movable, fixed or dual sign | Mojo 1.91″ → 0.05″ |
+| Gulika | the SSS Lagna at the **start** of Saturn's eighth of the day or night. Day parts start from the weekday lord; night parts start from the fifth lord counting the weekday lord as first. Sunset and next sunrise come from §11.1. | India 0.05″, Mojo 0.10″ at the exact roots |
+| Mandi | the SSS Lagna at the **middle** of that eighth | India 0.03″, Mojo 0.09″ at the exact roots |
+| Bhrigu Bindu | forward midpoint `Rahu + N(Moon − Rahu)/2` | Mojo exact, after the fixture correction in §10 |
+| Dhooma, Vyatipata, Indu, Varnada, Sree | from the SSS values, as for Drik | Mojo exact (earlier check) |
+
+Gulika and Mandi residuals are of the same size as the Bhava Lagna's, so they come from the same search offset. Swiss-Ephemeris sunrise plus the SSS Sun is wrong by 24′–55′.
+
+### 11.3 Still not covered
+
+- The event search's start point, step and tolerance in sunrise mode. They set the 0–7 ms offset, and are needed for 0.01″ on sunrise-based points.
+- The sign of `h₀` for the two non-centre sunrise definitions.
+- Kunda Lagna and any point not shown in the fixtures.
+- **Shadbala and Bhava Bala** in SSS mode. JHora reports SSS speeds as 0, and its Cheshta and Ayana rules for SSS are untraced.
+- **The SSS house system** (house type 11): §8 records the cusp table only partly.
 - **Other year types in SSS mode** (0, 1, 2, 4, 5, 6, 7) beyond the labels above. Chara and the other dashas. Varshaphal.
 - **Supported date range.** The release notes say pre-Kali dates are unsupported in SSS mode; the code limits were not traced.
 - **The x87 precision question** behind the sub-second dasha offsets.

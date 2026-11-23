@@ -17,6 +17,13 @@
  *   74°37.6167′) instead of seconds rounded to whole numbers.
  * - India Mars/Saturn Moon PD starts 14:32:38 and Mojo Venus/Jupiter AD starts
  *   06:25:34, as shown in the screenshots.
+ *
+ * Correction, 2026-11-23: Mojo Bhrigu Bindu is Libra 16°42′54.86″, as the
+ * additional-points screenshot shows. It was transcribed as 16°26′54.86″.
+ *
+ * Two JHora screens disagree by 0.01″ on sunrise-based points: the natal screen
+ * (used here) shows Mandi 55.15″, Bhava Lagna 42.23″ and Hora Lagna 39.75″; the
+ * additional-points screen shows 55.16″, 42.24″ and 39.76″.
  */
 
 export type SssFixtureId = 'india' | 'mojo'
@@ -270,7 +277,7 @@ export const SURYA_SIDDHANTA_MAKARANDA_FIXTURES: readonly SssFixture[] = [
       { name: 'Indu Lagna', longitude: degree(6, 17, 57, 18.41) },
     ],
     additionalPoints: [
-      { name: 'Bhrigu Bindu', longitude: degree(7, 16, 26, 54.86) },
+      { name: 'Bhrigu Bindu', longitude: degree(7, 16, 42, 54.86) },
     ],
     dasha: {
       source: 'docs/reference/surya-siddhanta-makaranda/fixtures.md#displayed-vimshottari-mahadashas-1',

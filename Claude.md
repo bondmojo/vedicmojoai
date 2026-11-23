@@ -157,19 +157,35 @@ and are the authoritative source:
 - equation of time;
 - the ±27° SSS ayanamsa;
 - SSS siddhantic sunrise and Lagna;
-- the JHora "true sidereal solar years" dasha search.
+- the JHora "true sidereal solar years" dasha search;
+- the sunrise/sunset event search, special lagnas, Pranapada, Gulika/Mandi and
+  Bhrigu Bindu (§11, added 2026-11-23).
 
 They reproduce the India/Mojo fixtures to 0.01″, with dasha boundaries within
-±2 s. `sss-implementation-review-2026-11-22.md`, in the same folder, records how
-the existing SSS spec and code compared with JHora.
+±2 s and sunrise-based points within 0.1″. `sss-implementation-review-2026-11-22.md`,
+in the same folder, records how the existing SSS spec and code compared with JHora.
+
+**Multi-system direction (2026-11-23).** VedicMojoAI will support several
+systems (Lahiri, KP, SSS, …) and ayanamsas. The SSS spec therefore describes a
+calculation as independent **settings axes**: planetary model, ayanamsa,
+node model, house system, sunrise definition, Vimshottari year basis. Profiles
+such as `surya_siddhanta_makaranda_v1` are **presets** over them. Features gate
+on settings and model capabilities, never on `preset.id === …`.
 
 **Rules for SSS code:**
 - Implement the memo exactly, including its operation order, in pure
   TypeScript. Never call or vendor JHora.
-- SSS uses its own siddhantic sunrise (`sunriseConvention: 'sss_siddhantic'`),
-  **not** the Swiss precise sunrise.
-- Special lagnas, Mandi/Gulika, Bhrigu Bindu, Chara Dasha and Varshaphal stay
-  unsupported for SSS until traced.
+- Every SSS evaluation is bound to an observer (latitude, east longitude, time
+  zone). SSS positions move with the observer's longitude (memo §2).
+- Inside the Lagna, SSS uses its own siddhantic sunrise (memo §7). Sunrise and
+  sunset instants come from JHora's event search (memo §11.1). Neither is the
+  Swiss precise sunrise.
+- The SSS model may only be registered together with fail-closed route guards
+  (spec Task 3.6).
+- Drik output does not change in the SSS work. Drik differences from JHora go to
+  a separate Drik review.
+- Kunda Lagna, Chara Dasha and Varshaphal stay unsupported for SSS. Shadbala and
+  Bhava Bala run on SSS inputs but are labelled not JHora-verified.
 
 The India fixture's birth time is 00:00:01.002: `.jhd` fields are h.mm with
 decimal minutes. The older `docs/SSS_MAKARANDA_*.md` files are superseded

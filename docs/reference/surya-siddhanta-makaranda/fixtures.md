@@ -50,6 +50,14 @@ are unchanged.
 | Mojo latitude / longitude | 24°53′19″ / 74°37′37″ | **24°53.3167′ / 74°37.6167′** | `source/mojo.jhd`. Rounding to whole arc-seconds is worth about 1 s on dasha boundaries. |
 | India Mars/Saturn: Sun PD end and Moon PD start | 2027-05-25 14:32:23 | **2027-05-25 14:32:38** | `source/india-mars-saturn-ad-pratyantardashas.png` |
 | Mojo Venus MD: Rahu AD end and Jupiter AD start | 2016-12-06 06:25:54 | **2016-12-06 06:25:34** | `source/mojo-venus-md-antardashas.png` |
+| Mojo Bhrigu Bindu *(2026-11-23)* | Libra 16°26′54.86″ | **Libra 16°42′54.86″** | `source/mojo-additional-points.png`. This is exactly the forward Moon–Rahu midpoint of the memo's Moon and Rahu. |
+
+**Two JHora screens, 0.01″ apart.** For Mojo, the natal screen shows Mandi
+23°59′55.15″, Bhava Lagna 29°32′42.23″ and Hora Lagna 17°53′39.75″. The
+additional-points screen shows 55.16″, 42.24″ and 39.76″. These points depend
+on JHora's sunrise search (memo §11), whose result moves by a few milliseconds
+between screens. The fixture keeps the natal-screen values. Sunrise-based points
+are compared at 0.1″.
 
 All Dasha timestamps below are local civil timestamps as JHora displays them for
 the fixture's saved UTC+05:30 timezone.
@@ -181,7 +189,7 @@ Source: [`source/india-mars-saturn-ad-pratyantardashas.png`](source/india-mars-s
 | Sree Lagna | Cancer 4°24′16.12″ |
 | Pranapada | Capricorn 18°13′50.56″ |
 | Indu Lagna | Virgo 17°57′18.41″ |
-| Bhrigu Bindu | Libra 16°26′54.86″ |
+| Bhrigu Bindu | Libra 16°42′54.86″ (corrected 2026-11-23) |
 | Dhooma | Virgo 24°34′40.14″ |
 | Vyatipata | Libra 5°25′19.86″ |
 
