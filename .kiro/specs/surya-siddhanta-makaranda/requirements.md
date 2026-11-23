@@ -1,6 +1,7 @@
 # Requirements: Sri Surya Siddhanta — Generalized Makaranda Profile
 
-**Status:** Approved implementation specification; not implemented. Revised
+**Status:** Approved implementation specification. Tasks 3.0–5 implemented
+2026-11-23 (`docs/computation_sss_makaranda.md`); Tasks 6–9 pending. Revised
 2026-11-22 to follow JHora 8.0's traced behaviour (see "JHora alignment" below),
 and 2026-11-23 after a spec review against `jhora.exe` and for a multi-system
 design (see "Spec review and multi-system design" below).

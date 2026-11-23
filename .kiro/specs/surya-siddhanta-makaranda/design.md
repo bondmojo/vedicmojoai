@@ -5,8 +5,10 @@ traced behaviour, as set out in
 [`jhora-8.0-sss-formula-memo-2026-11-22.md`](../../../docs/reference/surya-siddhanta-makaranda/jhora-8.0-sss-formula-memo-2026-11-22.md),
 the authoritative formula source, and
 [`sss-implementation-review-2026-11-22.md`](../../../docs/reference/surya-siddhanta-makaranda/sss-implementation-review-2026-11-22.md).
-The profile contracts, provider boundary and fixtures exist. The SSS provider
-itself is not implemented yet.
+The profile contracts, provider boundary and fixtures exist. **2026-11-23:** the
+SSS model, sunrise-based points and true-sidereal-year Vimshottari (Tasks
+3.0–5) are implemented; see `docs/computation_sss_makaranda.md` for results and
+reported gaps. Persistence, transits/Duration Analysis and UI (Tasks 6–8) remain.
 
 **Revised 2026-11-23** after a spec review against `jhora.exe`, and for a
 multi-system design (requirements, "Spec review and multi-system design"):

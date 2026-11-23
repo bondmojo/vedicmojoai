@@ -141,51 +141,63 @@ through the year and the Tajika Mudda dasha (see `.kiro/specs/varshaphal-dashas/
 > An **AI report chat** feature is specified in `.kiro/specs/report-ai-chat` but is
 > not implemented yet (no routes/tables). Do not assume it exists.
 
-### SSS/Makaranda research status
+### SSS/Makaranda (spec Tasks 3.0–5 implemented)
 
-`surya_siddhanta_makaranda_v1` is registered but still fails closed: its provider
-is not implemented yet.
+`surya_siddhanta_makaranda_v1` computes through a standalone, pure-TypeScript
+Sri Surya Siddhanta model. `POST /api/compute` returns the SSS natal chart and
+its true-sidereal-solar-year Vimshottari tree. SSS charts **cannot be saved**
+yet (Task 6 — `from-compute` still answers 422
+`CALCULATION_PROFILE_PERSISTENCE_UNAVAILABLE`), and the UI does not offer the
+preset yet (Task 8). Drik/Lahiri is unchanged and the default. Full detail,
+results and gaps: `docs/computation_sss_makaranda.md`.
 
-**The formulas are no longer a blocker.** On 2026-11-20 the project owner
-decided to take them from JHora 8.0 itself. On 2026-11-22 they made `jhora.exe`
-the base for every implementation. JHora's licence terms are unchecked. The
-traced rules are written up in
-`docs/reference/surya-siddhanta-makaranda/jhora-8.0-sss-formula-memo-2026-11-22.md`
-and are the authoritative source:
-- day count and mean places with bija;
-- Sun, Moon and four-step planet corrections;
-- equation of time;
-- the ±27° SSS ayanamsa;
-- SSS siddhantic sunrise and Lagna;
-- the JHora "true sidereal solar years" dasha search;
-- the sunrise/sunset event search, special lagnas, Pranapada, Gulika/Mandi and
-  Bhrigu Bindu (§11, added 2026-11-23).
+**Formula source.** On 2026-11-20 the project owner decided to take the SSS
+formulas from JHora 8.0; on 2026-11-22 `jhora.exe` became the base for every
+implementation. JHora's licence terms are unchecked. The traced rules are in
+`docs/reference/surya-siddhanta-makaranda/jhora-8.0-sss-formula-memo-2026-11-22.md`,
+the only formula source for SSS code.
 
-They reproduce the India/Mojo fixtures to 0.01″, with dasha boundaries within
-±2 s and sunrise-based points within 0.1″. `sss-implementation-review-2026-11-22.md`,
-in the same folder, records how the existing SSS spec and code compared with JHora.
+**Settings, presets and bound models (Task 3.0).** A calculation is a settings
+record of independent axes (`engine/compute/profiles.ts`): planetary model,
+ayanamsa (+ adjustment), node model, house system, sunrise definition,
+Vimshottari year basis. Presets are named settings records; only combinations
+on `SUPPORTED_CALCULATION_SETTINGS` are accepted (others → 400 naming the
+axis). `bindAstronomy(settings, observer)` / `bindAstronomyForBirthInput()`
+(`engine/compute/astronomy/index.ts`) return a `BoundAstronomy` with
+`ModelCapabilities`; every evaluation (natal, transits, Gochar, dasha search)
+goes through it. Labels come from `describeCalculationSettings()`.
 
-**Multi-system direction (2026-11-23).** VedicMojoAI will support several
-systems (Lahiri, KP, SSS, …) and ayanamsas. The SSS spec therefore describes a
-calculation as independent **settings axes**: planetary model, ayanamsa,
-node model, house system, sunrise definition, Vimshottari year basis. Profiles
-such as `surya_siddhanta_makaranda_v1` are **presets** over them. Features gate
-on settings and model capabilities, never on `preset.id === …`.
+**Modules.** `astronomy/julianDay.ts` (memo §1), `suryaSiddhantaMakaranda.ts`
+(§2–§8, every intermediate returned), `eventSearch.ts` (§9 bracket search),
+`sssEvents.ts` (§11.1 sunrise/sunset), `trueSiderealSolarYear.ts` (§9 year
+type 3), `sssModel.ts` (the bound model); `engine/compute/sunrisePoints.ts`
+(§11.2 model-neutral points); `engine/compute/vimshottariCalendar.ts` (year
+basis → strategy); `engine/compute/zodiac.ts` (pure helpers moved out of
+`planets.ts`). No SSS module imports Swiss Ephemeris, the Drik provider or
+`planets.ts` (import-graph and call-spy tests).
 
-**Rules for SSS code:**
-- Implement the memo exactly, including its operation order, in pure
-  TypeScript. Never call or vendor JHora.
-- Every SSS evaluation is bound to an observer (latitude, east longitude, time
-  zone). SSS positions move with the observer's longitude (memo §2).
-- Inside the Lagna, SSS uses its own siddhantic sunrise (memo §7). Sunrise and
-  sunset instants come from JHora's event search (memo §11.1). Neither is the
-  Swiss precise sunrise.
-- The SSS model may only be registered together with fail-closed route guards
-  (spec Task 3.6).
+**Rules for calculation-system code:**
+- Never branch on `preset.id === …` (static test `tests/no-preset-id-branches.test.ts`);
+  read settings axes and model capabilities.
+- Every route and MCP tool that computes under settings calls
+  `assertFeatureSupported(settings, feature)` first; unsupported → typed 422
+  (`lib/calculation-errors.ts`) or a structured MCP `unsupported` result.
+  Saved charts resolve their settings with `lib/chart-settings.ts`.
+- Implement the memo exactly, in its operation order. Never call or vendor JHora.
+  If the memo is silent, report the gap; never tune constants to fixtures.
 - Drik output does not change in the SSS work. Drik differences from JHora go to
   a separate Drik review.
-- Kunda Lagna, Chara Dasha and Varshaphal stay unsupported for SSS. Shadbala and
-  Bhava Bala run on SSS inputs but are labelled not JHora-verified.
+
+**Results.** Memo §12 scalars bit-identical; Lagna + nine grahas within 0.005″
+for India and Mojo with JHora's retrograde flags; every MD/AD/PD boundary within
+±2 s (AD/PD validated, so SSS trees carry `fractionalDashaStatus: 'complete'`).
+**Reported gaps:** Mojo Bhava/Hora/Ghati/Vighati Lagna and Pranapada miss 0.1″
+(JHora's untraced ~6.2 ms event-search landing, memo §11.3); Indu/Varnada match
+by sign only (memo gives no degree rule); the fixture's Mojo Rahu pada contradicts
+its own longitude. Kunda Lagna is omitted for SSS; Chara Dasha and Varshaphal are
+422 `PROFILE_TEMPORAL_CONVENTION_UNRESOLVED`; Gochar range, timeline and Duration
+Analysis are 422 `PROFILE_FEATURE_UNSUPPORTED`; Shadbala/Bhava Bala carry
+`jhoraVerification: 'unverified'`.
 
 The India fixture's birth time is 00:00:01.002: `.jhd` fields are h.mm with
 decimal minutes. The older `docs/SSS_MAKARANDA_*.md` files are superseded
@@ -362,20 +374,18 @@ Geometry**) live in `engine/compute/`:
 > renders both readings in `app/components/SadeSatiPanel.tsx`. See
 > `docs/computation_transits_sadesati.md`.
 
-> **Calculation-profile boundary:** `engine/compute/profiles.ts` owns immutable
-> profile definitions. Runtime resolution rejects unknown profile IDs with a typed
-> validation error, and `astronomy/drikLahiri.ts` contains the extracted Swiss
-> Drik/Lahiri provider. `computeFullChart` resolves the provider once before
-> threading it through natal positions, current transits, and Gochar; its external
-> sunrise instant comes from `engine/compute/sunrise.ts`, while the active provider
-> supplies the Sun longitude at that instant. The approved
-> `surya_siddhanta_makaranda_v1` profile is registered but intentionally fails
-> closed until its standalone formula provider and true-sidereal Dasha calendar
-> are delivered; it never falls back to a Lahiri chart. Until Task 6 adds
-> profile-aware persistence/hash provenance, `from-compute` returns 422
-> `CALCULATION_PROFILE_PERSISTENCE_UNAVAILABLE` for every SSS create attempt so
-> legacy Drik dedup cannot accept it. The strict SSS 72-hour/polar-sunrise error
-> contract remains Task 4 work; the current Drik 06:00 fallback is unchanged.
+> **Calculation-settings boundary:** `engine/compute/profiles.ts` owns the
+> settings axes, presets and supported list; `engine/compute/astronomy/` binds a
+> planetary model to an observer (`drikLahiri.ts` — the extracted Swiss path,
+> bit-identical; `sssModel.ts` — standalone SSS). `computeFullChart` resolves the
+> settings and binds once. Drik keeps its legacy sunrise path
+> (`engine/compute/sunrise.ts`, Swiss rise or 06:00) and formulas; a model with
+> `sunrisePoints: 'model_neutral'` (SSS) uses its own `dayEvents()` and
+> `sunrisePoints.ts` and makes no Swiss call. Until Task 6 adds settings-aware
+> persistence/hash provenance, `from-compute` returns 422
+> `CALCULATION_PROFILE_PERSISTENCE_UNAVAILABLE` for any settings without a legacy
+> persisted identity (`hasLegacyPersistedIdentity`), and AI Analysis refuses such
+> a saved chart the same way.
 
 > **Nakshatra boundaries:** `engine/compute/nakshatras.ts`'s `locateInNakshatra()`
 > derives the nakshatra index and the fraction traversed from one quotient

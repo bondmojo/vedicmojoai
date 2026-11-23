@@ -386,9 +386,19 @@ engine/
 ├── renderer.ts           # synthesis JSON → HTML report file
 ├── compute/              # profile-aware deterministic astronomy + derived engine (no LLM)
 │   ├── index.ts           # computeFullChart() — orchestrates all modules below
-│   ├── profiles.ts        # immutable Drik/Lahiri and approved SSS profile contracts
-│   ├── astronomy/         # provider interface + extracted Drik/Lahiri Swiss provider
-│   ├── sunrise.ts          # external sunrise instant seam; provider owns Sun longitude
+│   ├── profiles.ts        # settings axes, presets, supported-combination list, typed errors, settings-derived labels
+│   ├── astronomy/         # PlanetaryModel.bind(settings, observer) → BoundAstronomy + capabilities; assertFeatureSupported()
+│   │   ├── drikLahiri.ts  #   extracted Swiss/Lahiri path (bit-identical Drik model)
+│   │   ├── sssModel.ts    #   standalone Sri Surya Siddhanta model (pure TS, observer-bound)
+│   │   ├── suryaSiddhantaMakaranda.ts # memo §2–§8 formulas with every intermediate
+│   │   ├── julianDay.ts   #   memo §1 julday/revjul (no native call)
+│   │   ├── eventSearch.ts #   JHora bracket search (memo §9, §11.1)
+│   │   ├── sssEvents.ts   #   SSS sunrise/sunset events (memo §11.1)
+│   │   └── trueSiderealSolarYear.ts # JHora year type 3 (memo §9)
+│   ├── sunrise.ts          # Drik external sunrise instant seam (Swiss rise or 06:00)
+│   ├── sunrisePoints.ts   # model-neutral special lagnas, Pranapada, Gulika/Mandi, Bhrigu Bindu (memo §11.2; SSS)
+│   ├── vimshottariCalendar.ts # Vimshottari year basis → strategy (YEAR_DAYS only for gregorian_mean)
+│   ├── zodiac.ts          # pure sign/longitude helpers (no native module)
 │   ├── planets.ts         # compatibility façade for legacy Drik helper imports
 │   ├── nakshatras.ts      # nakshatra, pada, sub-lord
 │   ├── dignity.ts         # MOOLATRIKONA_RANGES (degree-aware D1 rule), getVargaDignityLabel (optional degreeInSign param), getVargaDignityReason() — consumed by divisional.ts, yogas.ts, scoring.ts, UI KeyDignitiesPanel
@@ -417,6 +427,20 @@ engine/
     ├── wave3.ts           # parallel, planner-selected: 3A–3D
     └── wave4.ts           # sequential: 4X → 4A → 4B → 4C
 ```
+
+**Calculation settings (SSS Tasks 3.0–5, 2026-11-23).** A chart's calculation
+is a settings record of independent axes; presets (`drik_lahiri_v1`,
+`surya_siddhanta_makaranda_v1`) are named records on an explicit supported list.
+`computeFullChart` resolves the settings and binds the planetary model to the
+birth place once; transits, Gochar and the Vimshottari year search use the same
+binding. Routes call `assertFeatureSupported(settings, feature)` before
+computing: unsupported → HTTP 422 (`lib/calculation-errors.ts`) with
+`PROFILE_TEMPORAL_CONVENTION_UNRESOLVED` (Chara Dasha, Varshaphal) or
+`PROFILE_FEATURE_UNSUPPORTED` (Gochar range, timeline, Duration Analysis for
+SSS). `POST /api/compute` returns such a sub-feature as `null` plus an
+`unsupportedFeatures` entry; MCP tools turn either into a structured
+`unsupported` result. Saved charts resolve settings via `lib/chart-settings.ts`
+(legacy rows → Drik). See `docs/computation_sss_makaranda.md`.
 
 **Nakshatra boundaries (`compute/nakshatras.ts`):** the exported
 `locateInNakshatra()` is the engine's only nakshatra arithmetic.

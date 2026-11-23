@@ -1,5 +1,20 @@
 # Implementation Plan: Sri Surya Siddhanta — Generalized Makaranda Profile
 
+## Implementation status (2026-11-23)
+
+Tasks 3.0–5 are implemented (clean-room, from the formula memo only). Results
+and gaps: `docs/computation_sss_makaranda.md`.
+- **Passed:** memo §12 scalars bit-identical; India/Mojo Lagna + nine grahas
+  within 0.005″ with retrograde flags; every MD/AD/PD boundary within ±2 s
+  (seeded and end to end); India's sunrise-based points, Mojo Gulika/Mandi
+  (0.1″) and Mojo Dhooma/Vyatipata/Sree/Bhrigu Bindu (0.01″); fail-closed
+  route/MCP tests; Drik regressions unchanged.
+- **Reported gaps (not tuned):** Mojo Bhava 0.10″, Hora 0.20″, Ghati 0.47″,
+  Vighati 1.89″, Pranapada 1.89″ — JHora's event-search landing offset is
+  untraced (memo §11.3); Mojo Indu/Varnada match by sign only — the memo has no
+  degree rule; fixture Mojo Rahu pada (Rohini 3) contradicts its own longitude
+  (Rohini 2).
+
 ## Spec review and multi-system design (2026-11-23)
 
 The spec was reviewed again against `jhora.exe` and against the app's actual
@@ -116,7 +131,7 @@ scientific features.
     local birth under legacy `sunriseMode: 'jhora'`.
   - _Requirements: 1.3–1.4, 4.3, 5.1_
 
-- [ ] 3. Implement the standalone SSS/Makaranda natal provider
+- [x] 3. Implement the standalone SSS/Makaranda natal provider
 
   **Implementation guardrails (apply `.kiro/skills/scientific-verification.md`):**
 
@@ -156,7 +171,7 @@ scientific features.
   - **Drik stays bit-identical** *(2026-11-23)*. Every refactor of shared code
     keeps `drikLahiri.regression.test.ts` and all existing Drik tests unchanged.
 
-  - [~] 3.0 *(2026-11-23)* Introduce the multi-system shape before any SSS
+  - [x] 3.0 *(2026-11-23)* Introduce the multi-system shape before any SSS
     formula (requirements 1.1, 1.7–1.9, design "Calculation Settings and
     Presets" and "Core Types"):
     - `CalculationSettings` axes, `CalculationPreset`, the two presets, and the
@@ -170,14 +185,14 @@ scientific features.
       model.
 
     No `preset.id === …` branches. Labels are derived from settings.
-  - [~] 3.1 *(revised)* Implement the memo §1 Julian Day and §2 day count
+  - [x] 3.1 *(revised)* Implement the memo §1 Julian Day and §2 day count
     (`x`, desantara `y`) in pure TypeScript. Add property tests for wraparound,
     supported-range boundaries and fractional seconds. Do not call the native
     `swe_julday`. *(2026-11-23)* Enforce, with typed errors (requirements 2.1):
     - birth range 1800-01-01–2399-12-31;
     - evaluation range 1650-01-01–2549-12-31;
     - |φ| < 66°.
-  - [~] 3.2 *(revised)* Implement memo §3–§5:
+  - [x] 3.2 *(revised)* Implement memo §3–§5:
     - mean places with bija;
     - apogees and anomalies;
     - Sun and Moon equations;
@@ -186,12 +201,12 @@ scientific features.
     - the equation of time and apparent day count `x′`.
 
     Keep every intermediate term inspectable.
-  - [~] 3.3 *(revised)* Implement the memo §6 SSS ayanamsa (±27° libration) with
+  - [x] 3.3 *(revised)* Implement the memo §6 SSS ayanamsa (±27° libration) with
     no adjustment, and the mixing rule. Nodes follow memo §4: Ketu = node and
     Rahu = node + 180°, both retrograde. Speeds are a numeric model derivative,
     since JHora reports none. *(2026-11-23)* The model returns every body's
     retrograde flag from the śīghra limits; no consumer derives it from speed.
-  - [~] 3.4 *(revised)* Implement the memo §7 SSS sunrise and the §8 Lagna (oblique
+  - [x] 3.4 *(revised)* Implement the memo §7 SSS sunrise and the §8 Lagna (oblique
     ascension, iteration to JHora's 0.000208° tolerance, plus the Sun's motion
     since sunrise), with whole-sign house attachment. Do not call any Swiss API on
     this path. *(2026-11-23)* Also:
@@ -200,12 +215,15 @@ scientific features.
     - `dayEvents()`: sunrise and sunset by the §11.1 event search, with the
       disc centre (`h₀ = 0`);
     - iteration caps with typed errors on all three loops.
-  - [~] 3.5 *(revised)* Make the India and Mojo graha/Lagna golden tests pass
+
+    *Done 2026-11-23.* The event search's start/step/tolerance are a documented
+    VedicMojoAI choice (converge to the exact root); JHora's are untraced.
+  - [x] 3.5 *(revised)* Make the India and Mojo graha/Lagna golden tests pass
     within 0.01″, with retrograde flags. Test the memo §12 intermediates. Expose
     the ayanamsa and unit-test it against the memo §6 values. Add no hidden Drik
     fallback. *(2026-11-23)* Add the observer test (requirements 8.13) and the
     range, latitude and loop-cap tests (8.15).
-  - [~] 3.6 *(2026-11-23)* Register the SSS model in the resolver **only
+  - [x] 3.6 *(2026-11-23)* Register the SSS model in the resolver **only
     together with** the fail-closed guards (requirements 1.10):
     - `assertFeatureSupported(settings, feature)`, driven by the model's
       capabilities;
@@ -220,11 +238,11 @@ scientific features.
     never computed with `YEAR_DAYS`.
   - _Requirements: 1.1–1.10, 2.1–2.10, 8.4, 8.10–8.11, 8.13–8.15_
 
-- [ ] 4. Make the complete natal derivation profile-aware
-  - [~] 4.1 Feed SSS positions into nakshatra, varga, karaka, Ashtakavarga,
+- [~] 4. Make the complete natal derivation profile-aware *(4.3 partial — see status)*
+  - [x] 4.1 Feed SSS positions into nakshatra, varga, karaka, Ashtakavarga,
     upagraha, special-lagna, arudha, relationship, shadbala, Jaimini, Bhava Bala,
     and named-yoga computation.
-  - [~] 4.2 *(revised 2026-11-23)* Let the bound model own the **sunrise and
+  - [x] 4.2 *(revised 2026-11-23)* Let the bound model own the **sunrise and
     sunset instants** for SSS.
     - `sunrise.ts` keeps Drik's Swiss precise or 06:00 behaviour unchanged.
     - For SSS it uses `dayEvents()` (memo §11.1 event search) and makes no
@@ -248,13 +266,19 @@ scientific features.
 
     Run the varga screenshots as manual regression checks, and promote only
     independently transcribed stable values into automated assertions.
-  - [~] 4.4 Make SSS Chara Dasha and Varshaphal return an explicit unsupported
+
+    *Partial, 2026-11-23.* Passing: Dhooma, Vyatipata, Sree Lagna, Bhrigu Bindu
+    (0.01″); India Bhava/Hora Lagna, Gulika, Mandi; Mojo Gulika, Mandi (0.1″).
+    Blocked, pinned with `it.fails`: Mojo Bhava/Hora/Ghati Lagna and Pranapada
+    (untraced event-search landing, memo §11.3); Mojo Indu/Varnada degree (no
+    rule in the memo; signs match).
+  - [x] 4.4 Make SSS Chara Dasha and Varshaphal return an explicit unsupported
     temporal-convention error. Prove they cannot reach the Drik `YEAR_DAYS` or
     `365.25636` paths until their independent rule and oracle fixtures are added.
     Return HTTP 422 from Varshaphal, structured unsupported MCP results from
     `get_chara_dasha` / `compute_varshaphal`, and unavailable UI-tab states; add
     regression tests that rule out an unhandled 500.
-  - [~] 4.5 *(2026-11-23)* Run Shadbala and Bhava Bala on SSS inputs:
+  - [x] 4.5 *(2026-11-23)* Run Shadbala and Bhava Bala on SSS inputs:
     - positions, numeric speeds and śīghra flags;
     - the SSS sunrise and sunset events instead of sunrise + 12 h.
 
@@ -263,13 +287,13 @@ scientific features.
     results stay unchanged.
   - _Requirements: 2.7, 4.1–4.6, 8.2, 8.4_
 
-- [ ] 5. Implement true-sidereal-solar-year Vimshottari
-  - [~] 5.1 Refactor `computeVimshottari` to receive a profile year-basis strategy
+- [x] 5. Implement true-sidereal-solar-year Vimshottari
+  - [x] 5.1 Refactor `computeVimshottari` to receive a profile year-basis strategy
     instead of importing a single global `YEAR_DAYS` value. *(2026-11-23)* The
     strategy is chosen by `settings.vimshottariYearBasis`. It receives the
     birth instant, the natal Sun and the bound model, which carries the observer
     and time zone (design "Vimshottari Design").
-  - [~] 5.2 *(revised)* Implement and document JHora's year-type-3 search (memo
+  - [x] 5.2 *(revised)* Implement and document JHora's year-type-3 search (memo
     §9). Evaluate the SSS Sun at each trial instant through the full chain
     (memo §2 → §5 → §4).
     - Start at the 365.24219-day + 30-day guess, read back through `revjul`/`julday`.
@@ -280,7 +304,7 @@ scientific features.
 
     Test positive and negative fractional targets, the 0°/360° rollover, and the
     later-endpoint result.
-  - [~] 5.3 *(revised)* Apply the approved Moon/D1/Krittika/zodiacal/forward
+  - [x] 5.3 *(revised)* Apply the approved Moon/D1/Krittika/zodiacal/forward
     settings. *(2026-11-23)* Take the balance from the shared
     `locateInNakshatra()`. The memo §9 expression agrees to well under a
     microsecond, so do not add a second nakshatra calculation.
@@ -288,8 +312,8 @@ scientific features.
       seeded and end to end from the computed Moon.
     - Keep India's fractional Saturn balance as a differential regression: the
       fixed `YEAR_DAYS` conversion must miss the JHora seed by ≥ 60 hours.
-  - [~] 5.4 Keep existing Drik dasha behavior covered by non-regression tests.
-  - [~] 5.5 Add a capability gate that returns
+  - [x] 5.4 Keep existing Drik dasha behavior covered by non-regression tests.
+  - [x] 5.5 Add a capability gate that returns
     `PROFILE_FRACTIONAL_DASHA_UNVALIDATED` for SSS Antardasha, Pratyantardasha,
     and Duration Analysis until the new India/Mojo JHora AD/PD tables are encoded
     as passing test fixtures. Persist an MD-only tree with empty AD arrays and
@@ -299,6 +323,11 @@ scientific features.
     otherwise-required AD/PD-completeness checks for that marker. Assert every
     displayed boundary, lord order, and contiguity in both expansions; lift the
     gate only after those tests pass.
+
+    *Done 2026-11-23.* All India/Mojo AD/PD boundaries pass at ±2 s, so the SSS
+    model declares `fractionalDashas: true` and its trees carry
+    `fractionalDashaStatus: 'complete'`. Timeline and Duration Analysis stay
+    unsupported for SSS (`PROFILE_FEATURE_UNSUPPORTED`) until Task 7.
   - _Requirements: 3.1–3.7, 5.4–5.7, 8.5–8.8, 8.11–8.12_
 
 - [ ] 6. Add profile provenance and safe persistence
@@ -330,6 +359,10 @@ scientific features.
     place. Take retrograde flags from the bound model. The Duration Analysis
     overlay passes the bound model for SSS and keeps its current Drik call,
     including the Delhi default, until the Drik review.
+    *Note 2026-11-23:* the natal chart's current-transit block already runs
+    through the chart's bound model (birth place, model retrograde flags), so
+    SSS charts get SSS transits; their verification, Gochar range and the
+    Duration overlay remain this task.
   - [~] 7.2 Thread profile provenance into Duration Analysis slicing, transit
     overlay, scores, persistent runs, and follow-up context; expose the visible
     `profile_recalibration_pending` score status until SSS calibration exists.

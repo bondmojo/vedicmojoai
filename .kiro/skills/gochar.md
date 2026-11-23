@@ -28,7 +28,8 @@ the Vimshottari PD **View Gochar** expansion, `POST /api/gochar`, or MCP
   next-midnight echo.
 - Do not truncate PD ISO bounds or compute a range from live, edited birth-form
   state.
-- Resolve a birth input's calculation profile once and pass its astronomy
-  provider to both natal-context and range calculations. Before a profile has a
-  Gochar-capable provider, reject it; never use the Drik/Lahiri provider as a
-  silent fallback.
+- Resolve a birth input's settings once and pass its bound model to both
+  natal-context and range calculations. A model without the `gocharRange`
+  capability (SSS today) gets 422 `PROFILE_FEATURE_UNSUPPORTED` from
+  `assertFeatureSupported`; never use the Drik/Lahiri model as a silent
+  fallback. The response's `ayanamsa` label comes from the settings.
