@@ -129,3 +129,6 @@ Cancer, Gemini, Taurus. The paper does not cover antardashas.
 | 5 | Exalt/debil adjustment | Not applied (paper and Jagannatha Hora agree). |
 | 6 | Year length | Mean Gregorian year (365.2425 d), matching the Vimshottari engine. Jagannatha Hora's boundaries can fall a day later (it reckons solar years). Sequence and durations are unaffected. |
 | 7 | Divisional-chart Chara Dasha | The paper computes Chara Dasha in the relevant varga (D-7, D-10, …). The engine computes D1 only. |
+
+Items 1, 3 and 4 (plus seed tests (c)–(g) and node exaltation) can be checked
+with the five synthetic charts in `docs/reference/chara-dasha-jhora-checks.md`.
