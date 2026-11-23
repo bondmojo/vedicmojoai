@@ -1,6 +1,12 @@
 # Sri Surya Siddhanta — Generalized Makaranda Resolver
 
-**Status:** Active investigation; exact JHora-compatible Task 3 remains blocked
+> **Resolved 2026-11-22.** Track A, exact JHora compatibility, is satisfied by
+> [`jhora-8.0-sss-formula-memo-2026-11-22.md`](reference/surya-siddhanta-makaranda/jhora-8.0-sss-formula-memo-2026-11-22.md).
+> Those rules were traced from JHora 8.0 on the project owner's decision and
+> checked against both fixtures. Track B, the published historical
+> reconstruction, is not needed. Kept as history.
+
+**Status:** Resolved 2026-11-22 (see note above). Previously: active investigation, with exact JHora-compatible Task 3 blocked.
 
 **Last verified:** 2026-09-07
 

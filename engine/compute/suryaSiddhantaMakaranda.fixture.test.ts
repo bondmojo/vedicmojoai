@@ -122,10 +122,12 @@ describe('SSS/Makaranda oracle fixture integrity', () => {
     const rahu = mojo.antardasha.find((period) => period.lord === 'Rahu')!
 
     // The displayed Sun AD is one solar revolution (365d 06:12:36), while
-    // Rahu is three; their 23-second difference proves fixtures preserve the
-    // observed solar-calendar evidence rather than inventing fixed-day dates.
+    // Rahu is three. Under a fixed day count they would differ by exactly 0 s;
+    // here they differ by 3 s.
+    // Corrected 2026-11-22: Rahu ends 06:25:34 per the screenshot, not 06:25:54.
+    // The previously claimed 23 s difference came from that misreading.
     expect(milliseconds(sun) / 1_000).toBe(31_558_356)
-    expect(milliseconds(rahu) / 1_000).toBe(94_675_091)
-    expect(milliseconds(rahu) - 3 * milliseconds(sun)).toBe(23_000)
+    expect(milliseconds(rahu) / 1_000).toBe(94_675_071)
+    expect(milliseconds(rahu) - 3 * milliseconds(sun)).toBe(3_000)
   })
 })

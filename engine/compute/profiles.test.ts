@@ -69,13 +69,17 @@ describe('fractional local birth time', () => {
   it('retains all accepted fractional digits in the explicit UTC/JD carrier', () => {
     const india = SURYA_SIDDHANTA_MAKARANDA_FIXTURES[0]
     const instant = birthInputToPreciseUtcInstant(india.birth)
-    expect(instant.secondsSinceUtcMidnight).toBeCloseTo(18 * 3600 + 30 * 60 + 0.6012, 12)
-    expect(instant.julianDayUt).toBeCloseTo(2_432_412.27084, 5)
+    // India's .jhd time 0.000167 is h.mm with decimal minutes: 0.0167 min = 1.002 s.
+    expect(instant.secondsSinceUtcMidnight).toBeCloseTo(18 * 3600 + 30 * 60 + 1.002, 9)
+    expect(instant.julianDayUt).toBeCloseTo(2_432_412.270845, 6)
+    const subMillisecond = birthInputToPreciseUtcInstant({ ...india.birth, time: '00:00:00.6012' })
+    expect(subMillisecond.secondsSinceUtcMidnight).toBeCloseTo(18 * 3600 + 30 * 60 + 0.6012, 9)
   })
 
   it('keeps the legacy Date bridge explicitly constrained to milliseconds', () => {
     const india = SURYA_SIDDHANTA_MAKARANDA_FIXTURES[0]
-    const date = birthInputToUtcDate(india.birth)
+    expect(birthInputToUtcDate(india.birth).toISOString()).toBe('1947-08-14T18:30:01.002Z')
+    const date = birthInputToUtcDate({ ...india.birth, time: '00:00:00.6012' })
     expect(date.toISOString()).toBe('1947-08-14T18:30:00.601Z')
     expect(date.getUTCMilliseconds()).toBe(601)
   })

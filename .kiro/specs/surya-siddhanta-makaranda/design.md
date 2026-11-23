@@ -1,6 +1,12 @@
 # Design: Sri Surya Siddhanta — Generalized Makaranda Profile
 
-**Status:** Approved design target; no production code has been changed.
+**Status:** Approved design target. Revised 2026-11-22 to follow JHora 8.0's
+traced behaviour, as set out in
+[`jhora-8.0-sss-formula-memo-2026-11-22.md`](../../../docs/reference/surya-siddhanta-makaranda/jhora-8.0-sss-formula-memo-2026-11-22.md),
+the authoritative formula source, and
+[`sss-implementation-review-2026-11-22.md`](../../../docs/reference/surya-siddhanta-makaranda/sss-implementation-review-2026-11-22.md).
+The profile contracts, provider boundary and fixtures exist. The SSS provider
+itself is not implemented yet.
 
 ## Design Goals
 
@@ -23,7 +29,7 @@ const SURYA_SIDDHANTA_MAKARANDA_V1 = {
   ayanamsaAdjustmentArcseconds: 0,
   nodeModel: 'mean',
   houseSystem: 'whole_sign',
-  sunriseConvention: 'precise_astronomical',
+  sunriseConvention: 'sss_siddhantic',   // JHora's SSS sunrise (memo §7)
   vimshottari: {
     seed: 'moon_janma_tara',
     division: 'D1',
@@ -48,7 +54,8 @@ flowchart LR
   Resolver --> SSS["SuryaSiddhantaMakarandaProvider\n(new standalone formulas)"]
   Drik --> Foundation["Profile-consistent natal foundation"]
   SSS --> Foundation
-  Sunrise["Precise astronomical sunrise\n(documented boundary exception)"] --> Foundation
+  DrikSunrise["Swiss precise / 06:00 sunrise\n(Drik only)"] --> Foundation
+  SSSSunrise["SSS siddhantic sunrise\n(provider-owned, memo §7)"] --> Foundation
   Foundation --> Derived["Vargas · balas · yoga · dashas\ntransits · Gochar"]
   Derived --> Persist["UnifiedChart + profile snapshot\nprofile-scoped hash/cache"]
   Persist --> Pipeline["AI analysis + Duration Analysis\nprofile-labelled prompts/results"]
@@ -62,20 +69,31 @@ engine/compute/
   astronomy/
     types.ts                          pure provider contracts
     drikLahiri.ts                     extracted existing Swiss calls
-    suryaSiddhantaMakaranda.ts        standalone SSS/Makaranda provider
-    trueSiderealSolarYear.ts          SSS Sun-root Vimshottari calendar rule
-    julianDay.ts                      pure TypeScript civil-time/JD helpers
+    suryaSiddhantaMakaranda.ts        standalone SSS/Makaranda provider (memo §2–§8)
+    trueSiderealSolarYear.ts          JHora year-type-3 search (memo §9)
+    julianDay.ts                      pure TypeScript julday/revjul (memo §1)
   planets.ts                          Drik compatibility façade / sunrise boundary only
   index.ts                            resolves profile once; orchestrates derived modules
 ```
 
 `suryaSiddhantaMakaranda.ts` and its civil-time/JD helpers MUST be pure TypeScript
-modules. They may consume a normalized UTC instant and observer coordinates, but
-have no native ephemeris (including `swe_julday`), DB, UI, network, or LLM
-dependency. They compute the Makaranda day count, mean and corrected places, mean
-node, SS ayanamsa, and the profile ascendant according to the validated generalized
-formulas. Mean Rahu/Ketu expose retrograde state and a negative uniform
-model-derived longitudinal speed.
+modules. They may consume a normalized UTC instant and observer coordinates. They
+have no native ephemeris, DB, UI, network or LLM dependency, and that includes the
+native `swe_julday`. The memo §1 `julday`/`revjul` formulas are reimplemented in
+TypeScript so the Julian Day matches JHora's bit for bit.
+
+They implement the formula memo exactly, in its stated operation order:
+- §2: day count and desantara.
+- §3: mean places, bija, apogees and anomalies.
+- §4: Sun, Moon and four-step planet corrections; śīghra retrograde limits.
+- §5: equation of time and apparent day count.
+- §6: SSS ayanamsa and the mixing rule.
+- §7: SSS sunrise.
+- §8: Lagna.
+
+Nodes: Ketu = node and Rahu = node + 180°. Both are retrograde with a negative
+uniform model speed. Planet speeds are a central-difference derivative of the
+model, because JHora reports none.
 
 `drikLahiri.ts` isolates the current `swisseph-v2` setup so all calls that now set
 `SE_SIDM_LAHIRI` in `planets.ts`, `transits.ts`, and `gochar.ts` become explicit
@@ -96,7 +114,7 @@ export interface CalculationProfile {
   ayanamsa: string
   nodeModel: 'true' | 'mean'
   houseSystem: 'whole_sign'
-  sunriseConvention: 'precise_astronomical' | 'jhora_6am'
+  sunriseConvention: 'precise_astronomical' | 'jhora_6am' | 'sss_siddhantic'
   vimshottariYearBasis: 'gregorian_mean' | 'true_sidereal_solar_revolution'
 }
 
@@ -129,33 +147,48 @@ construction without `Date.UTC` integer-second truncation.
 3. Convert local civil time to UTC/JD using the supplied offset. Timezone/DST
    resolution remains a caller responsibility exactly as it is today.
 4. Ask the selected provider for ayanamsa, Lagna, and graha positions.
-5. For SSS/Makaranda, derive Ketu only from mean Rahu + 180°.
+5. For SSS/Makaranda, take Ketu = the SSS node value and Rahu = node + 180°
+   (memo §4).
 6. Run the existing profile-agnostic derived modules on the resulting positions.
 7. Compute Vimshottari through a profile-aware calendar strategy.
 8. Persist all results together with the profile snapshot.
 
 ## Sunrise and Special Lagnas
 
-The product decision retains the current precise-sunrise convention. The design
-therefore separates **sunrise instant** from **Sun longitude at sunrise**:
+**Superseded 2026-11-22.** The earlier decision to keep the Swiss precise sunrise
+for SSS was wrong for JHora. JHora 8.0 computes its own **SSS siddhantic
+sunrise** (memo §7):
+- the SSS Sun's centre, with no refraction;
+- declination asin(sin 24° · sin(SSS Sun + SSS ayanamsa));
+- 6h ± cara in local apparent time, iterated.
+
+That sunrise drives the Lagna (memo §8) and the special lagnas. With the Swiss
+sunrise, Bhava and Hora Lagna come out 24′–55′ away from the fixtures.
+
+The **sunrise instant** therefore moves into the provider for SSS:
 
 ```text
-precise sunrise instant       → existing astronomical sunrise helper
-SS Sun at that instant         → SuryaSiddhantaMakarandaProvider.longitudeAt()
-Drik Sun at that instant       → DrikLahiriProvider.longitudeAt()
+Drik:  sunrise instant → Swiss rise helper (precise) or 06:00 (jhora)
+       Sun at sunrise  → DrikLahiriProvider.longitudeAt()
+SSS:   sunrise instant → SuryaSiddhantaMakarandaProvider.sunrise(civilDay)   (memo §7)
+       Sun at sunrise  → SSS Sun at the sunrise's apparent day count         (memo §8)
 ```
 
-This prevents a hidden Swiss sidereal-Sun value entering an SSS special-lagna
-calculation. `sunriseMode: 'jhora'` remains a legacy Drik presentation option; it
-is invalid for SSS. A precise-sunrise calculation failure is surfaced as a typed
-error, never as a 06:00 substitution. The selected instant is always the most
-recent precise sunrise at or before birth; this includes the preceding civil day's
-sunrise for a pre-sunrise birth. The Drik provider's rise search starts from the
-birth instant and searches backwards at most 72 hours; absence of a rise in that
-window raises `SunriseUnavailableError`. India Bhava Lagna and Hora Lagna are
-regression oracles for that rule. On the SSS/precise path, a negative
-elapsed-sunrise value is an invariant failure, not a value to normalize by adding
-24 hours.
+`engine/compute/sunrise.ts` keeps the Drik behaviour unchanged. For SSS it asks
+the provider and makes no Swiss calls at all.
+
+- **Anchor:** the SSS sunrise of the civil day containing the birth, or the
+  preceding day's for a pre-sunrise birth (memo §8).
+- **Elapsed time** for Bhava, Hora and Ghati Lagna is **mean** time: the apparent
+  difference corrected by the equation of time at birth and at sunrise (memo §11).
+  India's values then match exactly. The exact sunrise-EoT step is still to be
+  traced (Mojo is 0.1–0.5″ off), so special lagnas, Mandi/Gulika and Bhrigu Bindu
+  stay unsupported for SSS until then.
+- **Polar latitudes:** JHora uses a fixed 900-pala cara when tan δ·tan φ ≥ 1. The
+  ≤ −1 case, which JHora leaves undefined, raises `SunriseUnavailableError`.
+- **Invalid inputs:** `sunriseMode: 'jhora'` remains invalid for SSS. A negative
+  elapsed-sunrise value is an invariant failure, not a value to normalize by
+  adding 24 hours.
 
 The legacy Drik `jhora` path remains distinct: it explicitly anchors to the most
 recent local 06:00 at or before birth. This retains the existing correct treatment
@@ -174,16 +207,28 @@ interface DashaYearStrategy {
   instantAtDashaYears(seed: JulianDayUt, signedDashaYearsFromSeed: number): JulianDayUt
 }
 
-// SSS: solve unwrappedSssSunLongitude(t) ===
-//      unwrappedSssSunLongitude(seed) + 360 * signedDashaYearsFromSeed
+// SSS: JHora year type 3, "Using true sidereal solar years" (memo §9):
+//   target = natalSssSun + 360 * signedDashaYearsFromSeed
+//   start  = (seed + years * 365.24219) + 30, stored and read back through
+//            revjul/julday as local time
+//   step back 10 days until d(t) = (SssSunFullChain(t) − target) mod 360
+//            straddles 0 (below 120 → above 240)
+//   refine:  linear interpolation x0; probes at (prev − x0)/k + x0 and
+//            (cur − x0)/k + x0 for k = 1024, then 16; else bisection
+//   stop:    when the bracket is ≤ 1 s
+//   return:  the LATER bracket end
 ```
 
-The solver brackets a monotonically advancing target, handles 0°/360° rollover,
-and converges to sub-second time resolution. It brackets backwards for negative
-targets, which are required when deriving the running Mahadasha start before birth.
-It never converts Dasha years to days with a constant. Generic Dasha ratios and the
-120-year structure remain unchanged; only the mapping between proportional Dasha
-years and UTC instants changes.
+`SssSunFullChain(t)` evaluates the SSS Sun at instant `t` through the full chain:
+§2 day count, then §5 apparent day count with the ayanamsa at `t`, then §4. A
+plain day-count Sun, or a natal ayanamsa held fixed, puts dates minutes off.
+
+The search reproduces JHora's displayed boundaries within ±2 s. JHora's own
+result lies 0–1 s after the exact root, so an exact sub-second root finder would
+*not* match JHora as closely. Negative targets, which come before the birth
+Mahadasha, use the same search. Dasha years are never converted to days with a
+constant. Generic Dasha ratios and the 120-year structure are unchanged; only the
+mapping from proportional Dasha years to instants changes.
 
 The JHora configuration is:
 
@@ -296,26 +341,29 @@ Automated tests are split into:
 2. India/Mojo natal golden tests for the nine grahas and Lagna. Ayanamsa is
    formula-unit-tested and exposed, but lacks a direct numeric oracle until one is
    supplied.
-3. Split Dasha tests: a seeded solar-calendar mapping test for one-second boundary
-   precision and lord order, and an end-to-end Moon-to-Dasha test whose tolerance
-   is compatible with the natal Moon display tolerance. The latter includes a
-   negative test proving the fixed `YEAR_DAYS` mapping fails the India balance.
+3. Dasha tests at ±2 s:
+   - a seeded calendar-mapping test (memo §9 search and lord order);
+   - an end-to-end Moon-to-Dasha test over every MD/AD/PD boundary;
+   - a negative test proving the fixed `YEAR_DAYS` mapping misses the India
+     balance by at least 60 h.
+
    The AD/PD fixture tests exercise fractional targets that the integer-year MD
    tests cannot distinguish.
 4. Provider-isolation tests that spy on the Drik provider/native bridge to ensure
-   an SSS computation does not call it except through the documented sunrise
-   instant helper.
+   an SSS computation never calls it, including for sunrise.
 5. Profile-identity integration tests for persistence, caches, and UI/API labels.
 
-Screenshot values are displayed to centiseconds of arc, while India stores a
-fractional birth second. Tests begin with an absolute one-arcsecond tolerance for
-displayed natal values. Because one arcsecond of Moon error can move a 19-year
-Vimshottari boundary by roughly 3.5 hours, only a Dasha test seeded with the
-accepted Dasha start claims one-second boundary precision; the end-to-end test
-initially allows four hours. The differential fixed-day assertion uses a 60-hour
-floor: the Gregorian-mean mapping is expected to miss the India balance by about
-69.7 hours, so 72 hours would be too tight. A machine-readable JHora export may tighten those
-limits later.
+Screenshot values are displayed to centiseconds of arc, and India stores a
+fractional birth second: 00:00:01.002, from `.jhd` h.mm decimal minutes.
+
+| Test | Tolerance | Why |
+|---|---|---|
+| Natal | 0.01″ | JHora's display precision. The memo reproduces it within 0.005″. |
+| Dasha boundaries, seeded and end to end | ±2 s | JHora's search returns the later end of a 1-second bracket and displays whole seconds. |
+| Fixed-day differential | ≥ 60 h | The Gregorian-mean mapping misses the India balance by about 69.7 hours, so 72 hours would be too tight. |
+
+Even 10⁻⁶° of Moon error moves a 19-year boundary by about 45 s. The end-to-end
+tests are only feasible because the traced Moon is accurate to about 10⁻⁸°.
 
 The bundle contains JHora AD and PD expansions for both fixtures. Before their
 complete displayed boundaries are encoded as passing oracle tests, SSS persists
@@ -325,8 +373,9 @@ the explicit MD-only tree described above. That restriction is independent of
 ## Error Handling
 
 - Unknown profile ID → `ChartValidationError` / HTTP 400; never fall back to Lahiri.
-- SSS with `sunriseMode: 'jhora'` → `ChartValidationError` / HTTP 400; a precise
-  sunrise failure → typed calculation error; neither falls back to 06:00.
+- SSS with `sunriseMode: 'jhora'` → `ChartValidationError` / HTTP 400. An SSS
+  sunrise that is undefined (tan δ·tan φ ≤ −1) → typed `SunriseUnavailableError`.
+  Neither falls back to 06:00 or to a Swiss sunrise.
 - Unsupported historical range for a profile → typed validation error naming the
   supported range; never use Swiss as an undocumented fallback.
 - A fixture mismatch blocks promotion of the SSS profile to UI availability.

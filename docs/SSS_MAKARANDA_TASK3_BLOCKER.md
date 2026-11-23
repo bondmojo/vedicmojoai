@@ -2,7 +2,15 @@
 
 ## Task 3 Blocker and Source-Acquisition Plan
 
-**Status:** Blocked on authoritative scientific specification  
+> **Superseded 2026-11-22.** The Task 3 blocker is resolved. On the project
+> owner's decision of 2026-11-20, JHora 8.0's SSS formulas were traced from the
+> program and documented in
+> [`jhora-8.0-sss-formula-memo-2026-11-22.md`](reference/surya-siddhanta-makaranda/jhora-8.0-sss-formula-memo-2026-11-22.md).
+> That memo reproduces both fixtures to 0.01″, with dasha boundaries within ±2 s.
+> See [`sss-implementation-review-2026-11-22.md`](reference/surya-siddhanta-makaranda/sss-implementation-review-2026-11-22.md)
+> for what changed. This document is kept as history.
+
+**Status:** Resolved 2026-11-22 (see note above). Previously: blocked on authoritative scientific specification.  
 **Prepared:** 2026-09-07  
 **Scope:** `.kiro/specs/surya-siddhanta-makaranda/` Tasks 1–3
 

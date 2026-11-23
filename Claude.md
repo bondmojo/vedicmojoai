@@ -143,14 +143,37 @@ through the year and the Tajika Mudda dasha (see `.kiro/specs/varshaphal-dashas/
 
 ### SSS/Makaranda research status
 
-`surya_siddhanta_makaranda_v1` is registered but deliberately unavailable: the
-production formula provider, SSS ayanamsa/nodes, effective-time/Lagna and
-true-sidereal Dasha strategy have not been independently specified. The local
-PVR/JHora India and Mojo bundle is an output oracle, not implementation source.
-For a bounded historical Makarandasāriṇī research prototype and its comparison
-workflow, read `docs/SSS_MAKARANDA_CLAUDE_CODE_HANDOFF.md` before changing any
-SSS code. It must remain isolated from the Drik provider, app routes, database
-and UI until scientific and practitioner acceptance gates are met.
+`surya_siddhanta_makaranda_v1` is registered but still fails closed: its provider
+is not implemented yet.
+
+**The formulas are no longer a blocker.** On 2026-11-20 the project owner
+decided to take them from JHora 8.0 itself. On 2026-11-22 they made `jhora.exe`
+the base for every implementation. JHora's licence terms are unchecked. The
+traced rules are written up in
+`docs/reference/surya-siddhanta-makaranda/jhora-8.0-sss-formula-memo-2026-11-22.md`
+and are the authoritative source:
+- day count and mean places with bija;
+- Sun, Moon and four-step planet corrections;
+- equation of time;
+- the ±27° SSS ayanamsa;
+- SSS siddhantic sunrise and Lagna;
+- the JHora "true sidereal solar years" dasha search.
+
+They reproduce the India/Mojo fixtures to 0.01″, with dasha boundaries within
+±2 s. `sss-implementation-review-2026-11-22.md`, in the same folder, records how
+the existing SSS spec and code compared with JHora.
+
+**Rules for SSS code:**
+- Implement the memo exactly, including its operation order, in pure
+  TypeScript. Never call or vendor JHora.
+- SSS uses its own siddhantic sunrise (`sunriseConvention: 'sss_siddhantic'`),
+  **not** the Swiss precise sunrise.
+- Special lagnas, Mandi/Gulika, Bhrigu Bindu, Chara Dasha and Varshaphal stay
+  unsupported for SSS until traced.
+
+The India fixture's birth time is 00:00:01.002: `.jhd` fields are h.mm with
+decimal minutes. The older `docs/SSS_MAKARANDA_*.md` files are superseded
+history.
 
 ### User Management (`.kiro/specs/user-management/`)
 

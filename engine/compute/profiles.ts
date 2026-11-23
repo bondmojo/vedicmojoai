@@ -23,7 +23,14 @@ export interface CalculationProfile {
   readonly ayanamsaAdjustmentArcseconds: number
   readonly nodeModel: 'true' | 'mean'
   readonly houseSystem: 'whole_sign'
-  readonly sunriseConvention: 'precise_astronomical' | 'jhora_6am'
+  /**
+   * - `precise_astronomical`: Swiss Ephemeris rise time (Drik).
+   * - `jhora_6am`: the legacy 06:00 anchor.
+   * - `sss_siddhantic`: JHora 8.0's SSS sunrise. It uses the SSS Sun's centre,
+   *   no refraction, and 6h ± cara in local apparent time (memo §7). It drives
+   *   the Lagna and the special lagnas.
+   */
+  readonly sunriseConvention: 'precise_astronomical' | 'jhora_6am' | 'sss_siddhantic'
   readonly vimshottari: {
     readonly seed: 'moon_janma_tara'
     readonly division: 'D1'
@@ -68,7 +75,7 @@ export const SURYA_SIDDHANTA_MAKARANDA_V1: CalculationProfile = Object.freeze({
   ayanamsaAdjustmentArcseconds: 0,
   nodeModel: 'mean',
   houseSystem: 'whole_sign',
-  sunriseConvention: 'precise_astronomical',
+  sunriseConvention: 'sss_siddhantic',
   vimshottari: Object.freeze({
     seed: 'moon_janma_tara',
     division: 'D1',
@@ -78,8 +85,8 @@ export const SURYA_SIDDHANTA_MAKARANDA_V1: CalculationProfile = Object.freeze({
     yearBasis: 'true_sidereal_solar_revolution',
   }),
   formulaSources: Object.freeze([
-    'Sri Surya Siddhanta — generalized Makaranda version',
-    'Sri Surya Siddhanta ayanamsa (no adjustment)',
+    'JHora 8.0 Sri Surya Siddhanta — generalized Makaranda version (jhora-8.0-sss-formula-memo-2026-11-22)',
+    'Sri Surya Siddhanta ayanamsa, ±27° libration (memo §6), no adjustment',
   ]),
 })
 

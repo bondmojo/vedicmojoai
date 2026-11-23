@@ -1,5 +1,31 @@
 # Implementation Plan: Sri Surya Siddhanta — Generalized Makaranda Profile
 
+## JHora 8.0 alignment review (2026-11-22)
+
+The Tasks 1–2 work and this plan were reviewed against JHora 8.0's traced
+behaviour. The formula source is
+[`jhora-8.0-sss-formula-memo-2026-11-22.md`](../../../docs/reference/surya-siddhanta-makaranda/jhora-8.0-sss-formula-memo-2026-11-22.md),
+and the findings are in
+[`sss-implementation-review-2026-11-22.md`](../../../docs/reference/surya-siddhanta-makaranda/sss-implementation-review-2026-11-22.md).
+
+**Applied in the alignment change:**
+- **Fixtures (review A1–A5):**
+  - India time 00:00:01.002.
+  - Exact Mojo coordinates.
+  - Two misread dasha times.
+  - Documented `.jhd` field formats.
+- **Profile `sunriseConvention: 'sss_siddhantic'`** (B1).
+- **Harness tolerances** (B3): natal 0.01″, dasha ±2 s seeded and end to end.
+- **Spec and docs** (B1, B2, B7–B9).
+
+The Task 1–2 scaffolding is kept: profile contracts, fractional-second
+transport, the Drik provider extraction and its regression tests, fail-closed
+guards, and the comparison harness.
+
+**Task 3 is unblocked.** It now implements the memo rather than searching for
+published sources. Tasks 3–5 below are revised accordingly. Items marked
+*(revised)* changed in this review.
+
 ## Task 1–2 Review Remediation (implemented safety/testability only)
 
 The remediation following the task 1–2 review strengthens scaffolding without
@@ -11,18 +37,20 @@ profile resolution rejects unknown IDs, SSS persistence is temporarily refused
 before legacy Drik dedup, legacy stored unpadded hours are canonically normalized,
 and sunrise instants are separated from provider-owned Sun longitudes.
 
-The current Drik precise-rise helper intentionally retains its existing fallback;
-it does **not** implement the future SSS 72-hour/polar `SunriseUnavailableError`
-contract. That work remains Task 4. Checkboxes marked `[~]` below remain planning
-markers for later work and must not be read as completed scientific features.
+The current Drik precise-rise helper intentionally retains its existing fallback.
+It is Drik-only. SSS uses its own provider-owned siddhantic sunrise (memo §7),
+not a 72-hour Swiss search; see Task 4.2 *(revised)*. Checkboxes marked `[~]`
+below remain planning markers for later work and must not be read as completed
+scientific features.
 
 ## Preconditions
 
 - The approved requirements and design in this specification are the authority.
+  The JHora 8.0 formula memo is the formula source for every SSS calculation.
 - `docs/reference/surya-siddhanta-makaranda/` is the local evidence bundle for
   JHora comparison. It is reference data, not executable code or runtime input.
-- The India/Mojo JHora values are acceptance outputs only. Do not copy or reverse
-  engineer JHora/PyJHora code.
+- Implement the memo in VedicMojoAI's own TypeScript. Do not vendor or call
+  JHora/PyJHora code or binaries.
 - All production work uses strict TypeScript, pure engine functions, Prisma for DB
   changes, and the existing test conventions.
 
@@ -67,54 +95,86 @@ markers for later work and must not be read as completed scientific features.
   - **Fixtures are read-only.** No edit to `__fixtures__/suryaSiddhantaMakaranda.ts`
     or `docs/reference/` is in scope for this task. A fixture diff is an automatic
     review failure. If a value disagrees, report the component and magnitude.
+    *(The 2026-11-22 alignment change corrected four transcription errors, with
+    the evidence recorded in fixtures.md. Treat the corrected values as read-only.)*
   - **No expected value from your own output.** Every golden assertion traces to a
-    transcribed JHora number. Do not "run → paste → widen tolerance."
+    transcribed JHora number, or to a memo §12 intermediate for component tests. Do
+    not "run → paste → widen tolerance."
   - **Enforce standalone structurally.** Add a test asserting SSS module transitive
     imports contain no `swisseph-v2`, no `astronomy/drikLahiri`, no `planets.ts`.
     Add a divergence test proving SSS and Drik disagree on the same birth data.
   - **Longitude wrap: use `wrapLongitudeExact` semantics.** Do not import
     `normalizeLongitude` — it returns `0` for `359.99999999999994`. Property-test
     the chosen form with fast-check for bit-exact passthrough in `[0, 360)`.
-  - **Build on `time.ts`.** Use `PreciseUtcInstant` and the existing Gregorian JD.
-    Do not write a parallel parser. Enforce the 1800–2399 range with boundary tests
-    on both inclusive edges and both first-outside values.
-  - **Make intermediates assertable.** Return mean place, corrections, ayanamsa as
-    structured fields, not just the final longitude. Fixture tests pin components.
+  - **Build on `time.ts`, with JHora's Julian Day** *(revised)*. Use `time.ts` to
+    parse inputs, including fractional seconds; don't write a parallel parser.
+    For the SSS path, compute the Julian Day with the memo §1 `julday`/`revjul`
+    formulas, reimplemented in TypeScript, so it matches JHora bit for bit. The
+    existing `PreciseUtcInstant` JD differs by about 1 ulp. Enforce the
+    1800–2399 range with boundary tests on both inclusive edges and both
+    first-outside values.
+  - **Follow the memo's operation order** *(revised)*. Several results depend on
+    the order of floating-point operations, for example `T`, the mean places and
+    the equation of time.
+  - **Make intermediates assertable.** Return mean place, apogee, anomaly, each
+    correction step, x, x′, the equation of time and the ayanamsa as structured
+    fields, not just the final longitude. Component tests pin the memo §12 values.
   - **Report deltas, don't tune.** If goldens don't match, produce: component name,
-    expected, actual, delta in arcseconds. Do not adjust coefficients without citing
-    the authoritative source for the new value.
+    expected, actual, delta in arcseconds. Do not change a constant away from its
+    memo value. If the memo looks wrong, report the section.
 
-  - [~] 3.1 Implement pure-TypeScript normalized civil-time/JD and Makaranda
-    day-count primitives with property tests for wraparound, supported-range
-    boundaries, and fractional seconds. Enforce the 1800-01-01–2399-12-31 range
-    with the specified typed range error. Do not call `swe_julday` on this path.
-  - [~] 3.2 Implement the generalized Makaranda mean and corrected places for Sun,
-    Moon, Mars, Mercury, Jupiter, Venus, and Saturn. Keep every intermediate term
-    inspectable in development/test output.
-  - [~] 3.3 Implement Sri Surya Siddhanta ayanamsa with no adjustment and mean
-    Rahu; derive Ketu at exactly 180°. Assert both nodes' retrograde state and
-    negative uniform model speed.
-  - [~] 3.4 Implement the SSS/Makaranda Lagna calculation and whole-sign house
-    attachment. Do not call Swiss house/sidereal APIs on this path.
-  - [~] 3.5 Make the India and Mojo graha/Lagna golden tests pass within the agreed
-    display tolerance; formula-unit-test and expose ayanamsa without inventing a
-    direct JHora numeric assertion; add no hidden Drik fallback.
+  - [~] 3.1 *(revised)* Implement the memo §1 Julian Day and §2 day count
+    (`x`, desantara `y`) in pure TypeScript. Add property tests for wraparound,
+    supported-range boundaries and fractional seconds. Enforce the
+    1800-01-01–2399-12-31 range with the specified typed range error. Do not call
+    the native `swe_julday`.
+  - [~] 3.2 *(revised)* Implement memo §3–§5:
+    - mean places with bija;
+    - apogees and anomalies;
+    - Sun and Moon equations;
+    - the four-step planet correction with the epicycle tables;
+    - śīghra retrograde limits;
+    - the equation of time and apparent day count `x′`.
+
+    Keep every intermediate term inspectable.
+  - [~] 3.3 *(revised)* Implement the memo §6 SSS ayanamsa (±27° libration) with
+    no adjustment, and the mixing rule. Nodes follow memo §4: Ketu = node and
+    Rahu = node + 180°, both retrograde. Speeds are a numeric model derivative,
+    since JHora reports none.
+  - [~] 3.4 *(revised)* Implement the memo §7 SSS sunrise and the §8 Lagna (oblique
+    ascension, iteration to JHora's 0.000208° tolerance, plus the Sun's motion
+    since sunrise), with whole-sign house attachment. Do not call any Swiss API on
+    this path.
+  - [~] 3.5 *(revised)* Make the India and Mojo graha/Lagna golden tests pass
+    within 0.01″, with retrograde flags. Test the memo §12 intermediates. Expose
+    the ayanamsa and unit-test it against the memo §6 values. Add no hidden Drik
+    fallback.
   - _Requirements: 2.1–2.8, 8.4, 8.10–8.11_
 
 - [ ] 4. Make the complete natal derivation profile-aware
   - [~] 4.1 Feed SSS positions into nakshatra, varga, karaka, Ashtakavarga,
     upagraha, special-lagna, arudha, relationship, shadbala, Jaimini, Bhava Bala,
     and named-yoga computation.
-  - [~] 4.2 Split precise sunrise *instant* from Sun longitude at sunrise; obtain
-    the latter from the active provider. Reject SSS `sunriseMode: 'jhora'` and
-    surface a precise-sunrise calculation failure rather than falling back. Use the
-    most recent sunrise at or before birth and assert the India Bhava/Hora Lagnas;
-    treat a negative elapsed-sunrise value as an invariant failure only on the
-    SSS/precise path. Raise `SunriseUnavailableError` after the explicit 72-hour
-    backwards search bound. Preserve the Drik/JHora pre-06:00 anchor explicitly.
-  - [~] 4.3 Run the India/Mojo varga and special-lagna screenshots as manual
-    regression checks; promote only independently transcribed stable values into
-    automated assertions.
+  - [~] 4.2 *(revised)* Let the provider own the **sunrise instant** for SSS.
+    - `sunrise.ts` keeps Drik's Swiss precise or 06:00 behaviour unchanged.
+    - For SSS it uses the provider's memo §7 siddhantic sunrise and makes no Swiss
+      call.
+    - Anchor to the SSS sunrise of the birth's civil day, or the preceding day's
+      for a pre-sunrise birth.
+    - Reject SSS `sunriseMode: 'jhora'`.
+    - Raise `SunriseUnavailableError` only for the undefined tan δ·tan φ ≤ −1
+      case. JHora uses a 900-pala cara for ≥ 1.
+    - Treat a negative elapsed-sunrise value as an invariant failure.
+    - Special lagnas (Bhava, Hora, Ghati) use the SSS Sun at the SSS sunrise plus
+      **mean-time** elapsed (memo §11). That gives exact India values, but Mojo
+      is still 0.1–0.5″ off, so keep special lagnas, Mandi/Gulika and Bhrigu
+      Bindu unsupported for SSS until the sunrise-EoT step is traced.
+    - Preserve the Drik/JHora pre-06:00 anchor explicitly.
+  - [~] 4.3 *(revised)* Assert the points already checked against Mojo with the
+    memo's SSS values: Dhooma (Sun + 133°20′), Vyatipata, and the Indu, Varnada
+    and Sree Lagna. Run the varga screenshots as manual regression checks, and
+    promote only independently transcribed stable values into automated
+    assertions.
   - [~] 4.4 Make SSS Chara Dasha and Varshaphal return an explicit unsupported
     temporal-convention error. Prove they cannot reach the Drik `YEAR_DAYS` or
     `365.25636` paths until their independent rule and oracle fixtures are added.
@@ -126,16 +186,23 @@ markers for later work and must not be read as completed scientific features.
 - [ ] 5. Implement true-sidereal-solar-year Vimshottari
   - [~] 5.1 Refactor `computeVimshottari` to receive a profile year-basis strategy
     instead of importing a single global `YEAR_DAYS` value.
-  - [~] 5.2 Implement and document the true-sidereal-solar-year strategy as an
-    unwrapped SSS-Sun sidereal-longitude root finder. Test positive and negative
-    fractional targets, 0°/360° rollover, backwards and forwards bracketing, and
-    convergence to sub-second resolution.
-  - [~] 5.3 Apply the approved Moon/D1/Krittika/zodiacal/forward settings. Given
-    each accepted fixture Dasha seed, make all subsequent India/Mojo Mahadasha
-    boundaries pass to displayed-second precision; separately make the
-    end-to-end Moon-to-Dasha test pass within the documented four-hour initial
-    tolerance. Make the India fractional Saturn balance a differential regression:
-    the current fixed `YEAR_DAYS` conversion must miss the JHora seed by ≥60 hours.
+  - [~] 5.2 *(revised)* Implement and document JHora's year-type-3 search (memo
+    §9). Evaluate the SSS Sun at each trial instant through the full chain
+    (memo §2 → §5 → §4).
+    - Start at the 365.24219-day + 30-day guess, read back through `revjul`/`julday`.
+    - Step back 10 days until the target is straddled.
+    - Refine with interpolation and 1/1024 and 1/16 probes, falling back to
+      bisection, down to a 1-second bracket.
+    - Return the later end.
+
+    Test positive and negative fractional targets, the 0°/360° rollover, and the
+    later-endpoint result.
+  - [~] 5.3 *(revised)* Apply the approved Moon/D1/Krittika/zodiacal/forward
+    settings, with balance `1 − (Moon × 0.07500000000000001 − idx)` (memo §9).
+    - Make every India/Mojo MD, AD and PD boundary pass within **±2 s**, both
+      seeded and end to end from the computed Moon.
+    - Keep India's fractional Saturn balance as a differential regression: the
+      fixed `YEAR_DAYS` conversion must miss the JHora seed by ≥ 60 hours.
   - [~] 5.4 Keep existing Drik dasha behavior covered by non-regression tests.
   - [~] 5.5 Add a capability gate that returns
     `PROFILE_FRACTIONAL_DASHA_UNVALIDATED` for SSS Antardasha, Pratyantardasha,
