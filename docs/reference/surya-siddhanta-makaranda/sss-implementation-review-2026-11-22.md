@@ -10,7 +10,8 @@
 
 > **Status.**
 > - **First review:** A1–A5, B1–B3, B7–B9 and the profile part of B1 were applied in commit `b833a48`: fixtures, profile `sunriseConvention`, harness tolerances and the spec/docs.
-> - **Second review:** section F's findings are applied in the spec, memo and fixtures (the 2026-11-23 change). The spec now uses a multi-system settings design.
+> - **Second review:** section F's findings are applied in the spec, memo and fixtures (commit `316f1e4`). The spec now uses a multi-system settings design.
+> - **After the build** (branch `claude/angry-matsumoto-74b0dd`): F18–F20 are applied. The sunrise search is fully traced, Indu/Varnada degrees are recorded, and the Rahu pada is corrected.
 > - **Not yet built:** C2–C4 and the code side of F are for the SSS provider build (spec Tasks 3.0–5).
 
 **Severity:**
@@ -29,6 +30,7 @@
 | A5 | **Explanation of `.jhd` fields.** fixtures.md explained only the longitude format. Time and time zone are also `h.mm` with decimal minutes, and east values are negative. Document all fields so A1 can't recur. *Applied.* | `fixtures.md` "Source and precision" | Fix |
 | A6 | **Retrograde flags on the nodes.** The fixture marks Rahu/Ketu retrograde. JHora's SSS routine sets the node flag to 0, but its display convention and VedicMojoAI's both treat nodes as retrograde. No change needed; just don't test it against JHora's internal flag. | TS fixture | OK |
 | A7 | *(2026-11-23)* **Mojo Bhrigu Bindu is Libra 16°42′54.86″**, not 16°26′54.86″; the additional-points screenshot shows 16°42′. *Applied.* See F4. | both fixture files | Fix |
+| A8 | *(2026-11-23, after the build)* **Mojo Rahu is Rohini pada 2**, not 3. Both Mojo screenshots show 2, and Taurus 15°28′31.31″ lies in pada 2. Every other transcribed pada was rechecked against its longitude. *Applied.* See F20. | both fixture files | Fix |
 
 ## B. Profile and spec decisions
 
@@ -36,7 +38,7 @@
 |---|---|---|---|
 | B1 | **The SSS sunrise is siddhantic, not Swiss.** JHora computes the Lagna from its own SSS sunrise (memo §7): Sun's centre, no refraction, declination from the SSS Sun, 6h ± cara in apparent time. With the precise Swiss sunrise plus the SSS Sun, the special lagnas are off by 24′–55′. So the rule "SSS always uses the precise astronomical sunrise instant" is wrong for JHora. mojo-settings.md's "sunrise near 05:47" is correct, but that is the SSS sunrise; Swiss gives a time about 3.7 min different. *Applied.* **2026-11-23:** the first review said the special lagnas use this same sunrise with mean-time elapsed. In fact their sunrise *instant* comes from JHora's event search (memo §11.1), with clock-time elapsed. See F5. | `profiles.ts`; requirements 2.7, Task 4.2; `mojo-settings.md`; `engine/compute/sunrise.ts` | **Blocker** for special lagnas and the Lagna |
 | B2 | **Dasha year search.** "True sidereal solar years" matches JHora's year type 3. Task 5.2 asked for a root finder converged "to sub-second resolution", but JHora returns the *later* end of a 1-second search bracket, from a fixed starting rule (memo §9). An exact root finder lands up to about 1 s earlier. Implement memo §9 as written. **`SunAt(J)` must run the full chain** (equation of time and ayanamsa at each instant); without it, dates are minutes off. *Applied in the spec.* | requirements 3.x / tasks 5.2 | Fix |
-| B3 | **Acceptance tolerances are out of date.** Achievable now: natal 0.01″ (display precision; the clean-room check got 0.005″), dasha boundaries ±2 s end to end. `fixedYearDaysDifferentialHours: 60` can stay as a guard. *Applied.* **2026-11-23:** sunrise-based points use 0.1″ (F5). | `sssOracleComparison.ts`; `suryaSiddhantaMakaranda.golden.test.ts`; requirements 8.x | Fix |
+| B3 | **Acceptance tolerances are out of date.** Achievable now: natal 0.01″ (display precision; the clean-room check got 0.005″), dasha boundaries ±2 s end to end. `fixedYearDaysDifferentialHours: 60` can stay as a guard. *Applied.* **2026-11-23:** sunrise-based points were first set to 0.1″ (F5), then back to 0.01″ once JHora's search was traced (F18). | `sssOracleComparison.ts`; `suryaSiddhantaMakaranda.golden.test.ts`; requirements 8.x | Fix |
 | B4 | **SSS ayanamsa is defined.** It is the ±27° libration of memo §6, evaluated at the apparent day count. "No adjustment" and "expose with provenance" can both be done now. Swiss `SE_SIDM_SURYASIDDHANTA` is correctly excluded. | profile ayanamsa | OK |
 | B5 | **Mean nodes are correct.** SSS nodes come from the revolution count, with Rahu = node + 180. JHora ignores its true/mean node setting in SSS mode. | profile `nodeModel: 'mean'` | OK |
 | B6 | **Whole-sign houses, Moon seed, D1, Krittika, zodiacal-forward Vimshottari** all match the fixture's JHora settings. | profile | OK |
@@ -58,7 +60,7 @@
 
 ## D. What still needs tracing before full SSS parity
 
-1. ~~**Special-lagna sunrise.**~~ **Resolved 2026-11-23** (F5). The event search explains Mojo's 0.1–0.5″. Only the search's start point in this mode remains, for 0.01″ instead of 0.1″.
+1. ~~**Special-lagna sunrise.**~~ **Resolved 2026-11-23** (F5, F18). The event search is fully traced, and every sunrise-based point matches within 0.01″.
 2. ~~**Mandi/Gulika in SSS mode.**~~ **Resolved 2026-11-23** (F5): the Lagna at the start/middle of Saturn's eighth, using the SSS sunrise and sunset events.
 3. ~~**Bhrigu Bindu** in SSS mode.~~ **Resolved 2026-11-23** (A7, C7).
 4. **SSS speeds.** None exist in JHora; this is a VedicMojoAI decision.
@@ -87,7 +89,7 @@ The spec was checked against the decompiled code again, beyond what the memo cov
 | F2 | **SSS values depend on the observer's east longitude.** The day count adds eastLon/360 days and the desantara correction doesn't fully cancel it. The Moon moves about 3″ at Delhi and 4.8′ at New York; the ayanamsa by up to about 0.15″. The provider interface had no location, and the Duration Analysis overlay uses a Delhi default. | memo §2; requirements 2.10; design "Core Types" (`BoundAstronomy`); Task 3.0; tests 8.13 | **Blocker** |
 | F3 | **Shared app formulas differ from JHora, even for Drik.** Pranapada adds vighatis ÷ 15 *degrees* (JHora: 2° per vighati). Gulika/Mandi use fixed 06:00/18:00 and add a day fraction to the natal Lagna. Kunda Lagna copies Ghati Lagna. Kala Bala takes sunset as sunrise + 12 h and Abda from a fixed 14 April. Feeding SSS values into these would not match JHora. | requirements 4.2 (new model-neutral `sunrisePoints.ts` for SSS), 4.6; Out of Scope lists the Drik side | **Blocker** for SSS parity |
 | F4 | **Fifth fixture transcription error:** Mojo Bhrigu Bindu (A7). | fixtures.md, TS fixture, memo §10 | Fix |
-| F5 | **Sunrise and sunset instants are an event search** (`FUN_004a1350` → `FUN_0049c0d0` → `FUN_0049c130`). The search finds the UT instant at which the SSS Lagna reaches the SSS Sun, or the Sun + 180°. The checked rules are below. Two JHora screens differ by 0.01″ on these points, so they are tested at 0.1″. | memo §11.1–§11.2; requirements 2.7, 4.2, 8.4; Task 4.2–4.3 | Resolves D1–D3 |
+| F5 | **Sunrise and sunset instants are an event search** (`FUN_004a1350` → `FUN_0049c0d0` → `FUN_0049c130`). The search finds the UT instant at which the SSS Lagna reaches the SSS Sun, or the Sun + 180°. The checked rules are below. The first version of this finding set a 0.1″ tolerance; F18 replaces it. | memo §11.1–§11.2; requirements 2.7, 4.2, 8.4; Task 4.2–4.3 | Resolves D1–D3 |
 | F6 | **The spec never covered sunset.** Day/night, Gulika/Mandi and Tribhaga bala need it. | requirements 2.7, 4.6 | Fix |
 | F7 | **Range vs dasha tree.** A dasha tree reaches about 20 years before birth and 120 after, so a 1810 or 2300 birth would fail partway through. Birth and evaluation ranges are now separate. | requirements 2.1; Task 3.1; tests 8.15 | Fix |
 | F8 | **Retrograde in transits/Gochar came from the speed sign** (`transits.ts`). The śīghra rule now applies to every SSS flag. | requirements 2.5; design "Transits"; Tasks 3.3, 7.1 | Fix |
@@ -99,10 +101,14 @@ The spec was checked against the decompiled code again, beyond what the memo cov
 | F14 | **JHora's SSS house cusps** (MC from time since SSS noon, trisected quadrants) are partly traced. Not needed for whole-sign houses. | memo §8 | Note |
 | F15 | **Drik + SSS ayanamsa is traced.** JHora runs the SSS day-count path whenever the SSS ayanamsa is active, even in Drik mode. Not yet checked against a JHora display. | memo §6 | Note (settings phase) |
 | F16 | **Multi-system design** (project owner, 2026-11-23). Lahiri, KP, SSS and more, with many ayanamsas, are planned. The spec now uses independent settings axes with presets, an explicit supported-combination list, capability-based gating and settings-derived labels. | requirements 1.7–1.9, glossary; design "Calculation Settings and Presets", "Core Types", "Persistence"; Tasks 3.0, 6.1–6.2, 8.2 | Design |
-| F17 | **Drik is unchanged in this work.** Drik differences found here are left for the separate Drik review against `jhora.exe`. That review needs Drik + Lahiri JHora captures of India and Mojo. The differences are F3's formulas, the Bhrigu Bindu averaging convention, and the Duration Analysis Delhi default. | requirements 1.4, Out of Scope | Decision |
+| F18 | *(After the build.)* **The 0.1″ tolerance was wrong, and JHora's search is now fully traced.** The build session found the exact sunrise and missed Mojo's Bhava/Hora/Ghati/Vighati Lagna and Pranapada by 0.10–1.89″. These residuals are the exact-root figures; 0.1″ could only be met by matching JHora's landing point. The search was then traced in full: sunrise backward from the birth, sunset and next sunrise forward from the previous result, 2-hour steps, the §9 refinement with a 1/15-second bracket, the later end, and a local date/time round trip. The sunrise-definition offsets were traced too. Emulated exactly, every sunrise-based point for both charts matches within 0.0074″. | memo §11.1–§11.2; requirements 2.7, 4.2, 8.4; design "Sunrise", "Validation"; Tasks 3.4, 4.3 | **Blocker** for 0.01″ |
+| F19 | *(After the build.)* **Indu and Varnada Lagna keep a degree.** JHora shows Indu Lagna at the Moon's degree within its sign (Mojo Vi 17°57′18.41″, Moon Pi 17°57′18.41″). It shows Varnada at the Lagna's degree (Le 29°36′59.12″, Lagna Ta 29°36′59.12″). The memo said only "as for Drik", and the app's Drik code places both at the start of the sign. These rules rest on one chart; their code was not located. | memo §11.2; requirements 4.2, Out of Scope (Drik); Task 4.2 | Fix |
+| F20 | *(After the build.)* **Sixth fixture transcription error:** Mojo Rahu pada (A8). | fixtures.md, TS fixture, memo §10 | Fix |
+| F17 | **Drik is unchanged in this work.** Drik differences found here are left for the separate Drik review against `jhora.exe`. That review needs Drik + Lahiri JHora captures of India and Mojo. The differences are F3's formulas, the Bhrigu Bindu averaging convention, the Indu and Varnada degrees (F19), and the Duration Analysis Delhi default. | requirements 1.4, Out of Scope | Decision |
 
-**Rules checked under F5:**
-- **Bhava, Hora and Ghati Lagna:** `S + 15/30/75°·e`, where `S` is the SSS Sun at sunrise and `e` the clock hours since sunrise. India exact. Mojo is 0.09/0.19/0.48″ off at the exact root and matches to 0.01″ when sunrise is 6.2 ms later, which is where the search lands.
-- **Pranapada:** natal Sun + 300°·e + 0°, 240° or 120° for the natal Sun's sign type. Mojo matches to 0.05″.
-- **Gulika and Mandi:** the Lagna at the start and middle of Saturn's eighth of the day or night. Both charts are within 0.1″.
+**Rules checked under F5 and F18** (with the search emulated exactly):
+- **Bhava, Hora, Ghati and Vighati Lagna:** `S + 15/30/75/300°·e`, where `S` is the SSS Sun at sunrise and `e` the clock hours since sunrise. All within 0.0074″ for both charts.
+- **Pranapada:** natal Sun + 300°·e + 0°, 240° or 120° for the natal Sun's sign type. Mojo within 0.0024″.
+- **Gulika and Mandi:** the Lagna at the start and middle of Saturn's eighth of the day or night. Both charts within 0.0051″.
 - **Bhrigu Bindu:** a plain forward midpoint, exact for Mojo.
+- **Indu and Varnada:** the Moon's and the Lagna's degree within the sign, exact for Mojo (F19).

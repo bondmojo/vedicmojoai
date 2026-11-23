@@ -308,6 +308,9 @@ model-neutral functions:
 - **Gulika and Mandi:** the Lagna at the start and at the middle of Saturn's
   eighth of the day or night.
 - **Bhrigu Bindu:** `Rahu + N(Moon − Rahu)/2`.
+- **Indu and Varnada Lagna:** the sign from their usual rules, with the Moon's
+  degree within the sign (Indu) and the Lagna's (Varnada). Shown on one chart
+  (memo §11.2).
 - **Kunda Lagna:** unsupported for SSS, with a stated reason.
 - **Who uses them:** SSS uses these functions. Drik keeps its existing formulas
   (requirements 1.4); the Drik review can switch it over once Drik JHora
@@ -316,10 +319,16 @@ model-neutral functions:
 Other rules:
 - **Anchor:** the sunrise event before the birth. For a pre-sunrise birth that is
   the previous day's sunrise.
-- **Precision:** JHora's search returns the later end of its final bracket, a
-  few milliseconds after the exact root, and its start point in this mode is
-  untraced. `eventSearch.ts` follows the §9 algorithm; tests compare
-  sunrise-based points at **0.1″**.
+- **Precision:** `eventSearch.ts` follows memo §11.1 exactly:
+  - sunrise backward from the birth, then sunset and the next sunrise
+    forward from the previous result;
+  - 2-hour scan steps;
+  - the §9 refinement with a 1/15-second bracket, taking the later end;
+  - a round trip through local date and time.
+
+  JHora's result lands a few milliseconds after the exact root. Only this
+  emulation reproduces the sunrise-based points within **0.01″**; an exact root
+  finder misses Vighati Lagna and Pranapada by about 2″.
 - **Latitude:** |φ| < 66° (requirements 2.1). Inside that range JHora's
   900-pala branch and its undefined case cannot occur, so there is no
   `SunriseUnavailableError`.
@@ -551,7 +560,7 @@ Automated tests are split into:
    Derived modules may still *load* `swisseph-v2` through shared imports until
    the pure helpers leave `planets.ts`. The rule is that they never call it.
 5. Profile-identity integration tests for persistence, caches, and UI/API labels.
-6. Sunrise-based point tests at 0.1″ (memo §11.2):
+6. Sunrise-based point tests at 0.01″ (memo §11.2):
    - India: Bhava and Hora Lagna, Gulika, Mandi;
    - Mojo: Bhava, Hora and Ghati Lagna, Pranapada, Gulika, Mandi.
 
@@ -566,7 +575,7 @@ fractional birth second: 00:00:01.002, from `.jhd` h.mm decimal minutes.
 |---|---|---|
 | Natal | 0.01″ | JHora's display precision. The memo reproduces it within 0.005″. |
 | Points from SSS values only | 0.01″ | Same arithmetic as the natal values. |
-| Sunrise-based points | 0.1″ | JHora's sunrise search lands a few ms after the exact root; two JHora screens differ by 0.01″. |
+| Sunrise-based points | 0.01″ | Reached only by emulating JHora's sunrise search exactly (memo §11.1); the emulation gives 0.0074″ or better. |
 | Dasha boundaries, seeded and end to end | ±2 s | JHora's search returns the later end of a 1-second bracket and displays whole seconds. |
 | Fixed-day differential | ≥ 60 h | The Gregorian-mean mapping misses the India balance by about 69.7 hours, so 72 hours would be too tight. |
 

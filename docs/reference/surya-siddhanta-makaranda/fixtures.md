@@ -51,13 +51,16 @@ are unchanged.
 | India Mars/Saturn: Sun PD end and Moon PD start | 2027-05-25 14:32:23 | **2027-05-25 14:32:38** | `source/india-mars-saturn-ad-pratyantardashas.png` |
 | Mojo Venus MD: Rahu AD end and Jupiter AD start | 2016-12-06 06:25:54 | **2016-12-06 06:25:34** | `source/mojo-venus-md-antardashas.png` |
 | Mojo Bhrigu Bindu *(2026-11-23)* | Libra 16°26′54.86″ | **Libra 16°42′54.86″** | `source/mojo-additional-points.png`. This is exactly the forward Moon–Rahu midpoint of the memo's Moon and Rahu. |
+| Mojo Rahu pada *(2026-11-23)* | Rohini 3 | **Rohini 2** | `source/mojo-natal.png` and `source/mojo-additional-points.png` both show pada 2. Taurus 15°28′31.31″ lies in Rohini pada 2 (13°20′–16°40′). Every other transcribed pada was rechecked against its longitude and agrees. |
 
 **Two JHora screens, 0.01″ apart.** For Mojo, the natal screen shows Mandi
 23°59′55.15″, Bhava Lagna 29°32′42.23″ and Hora Lagna 17°53′39.75″. The
 additional-points screen shows 55.16″, 42.24″ and 39.76″. These points depend
 on JHora's sunrise search (memo §11), whose result moves by a few milliseconds
-between screens. The fixture keeps the natal-screen values. Sunrise-based points
-are compared at 0.1″.
+between screens. The fixture keeps the natal-screen values. The traced search
+(memo §11.1) reproduces the additional-points screen to the displayed digit,
+and the natal screen within 0.0074″, so sunrise-based points are compared at
+0.01″.
 
 All Dasha timestamps below are local civil timestamps as JHora displays them for
 the fixture's saved UTC+05:30 timezone.
@@ -172,7 +175,7 @@ Source: [`source/india-mars-saturn-ad-pratyantardashas.png`](source/india-mars-s
 | Jupiter | Sagittarius 20°53′26.23″ | Purva Ashadha 3 | Retrograde |
 | Venus | Taurus 7°19′11.15″ | Krittika 4 | |
 | Saturn | Libra 16°29′37.55″ | Swati 3 | Retrograde |
-| Rahu (mean) | Taurus 15°28′31.31″ | Rohini 3 | |
+| Rahu (mean) | Taurus 15°28′31.31″ | Rohini 2 | Pada corrected 2026-11-23 |
 | Ketu | Scorpio 15°28′31.31″ | Anuradha 4 | |
 
 ### Additional displayed points

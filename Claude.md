@@ -157,6 +157,11 @@ implementation. JHora's licence terms are unchecked. The traced rules are in
 `docs/reference/surya-siddhanta-makaranda/jhora-8.0-sss-formula-memo-2026-11-22.md`,
 the only formula source for SSS code.
 
+They reproduce the India/Mojo fixtures to 0.01″, with dasha boundaries within
+±2 s; sunrise-based points also match within 0.01″, but only with JHora's
+sunrise search emulated exactly (memo §11.1). `sss-implementation-review-2026-11-22.md`,
+in the same folder, records how the existing SSS spec and code compared with JHora.
+
 **Settings, presets and bound models (Task 3.0).** A calculation is a settings
 record of independent axes (`engine/compute/profiles.ts`): planetary model,
 ayanamsa (+ adjustment), node model, house system, sunrise definition,
