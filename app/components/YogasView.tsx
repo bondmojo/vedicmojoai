@@ -227,8 +227,8 @@ export default function YogasView({ yogas }: YogasViewProps) {
             <span className="text-gray-500 font-normal">({group.yogas.length})</span>
           </h3>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-            {group.yogas.map((yoga) => (
-              <YogaEntryCard key={yoga.key} yoga={yoga} />
+            {group.yogas.map((yoga, index) => (
+              <YogaEntryCard key={`${yoga.key}-${index}`} yoga={yoga} />
             ))}
           </div>
         </div>

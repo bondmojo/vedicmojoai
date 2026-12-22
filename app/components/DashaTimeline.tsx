@@ -78,9 +78,12 @@ function isActive(start: string, end: string, now: Date): boolean {
 export default function DashaTimeline({
   dashaTree,
   gocharSource,
+  gocharUnavailableReason,
 }: {
   dashaTree: DashaTree
   gocharSource: GocharRequestSource
+  /** Set when the calculation system cannot compute a date range. */
+  gocharUnavailableReason?: string
 }) {
   const now = new Date()
   const hasData = Boolean(dashaTree?.mahadashas?.length)
@@ -105,7 +108,7 @@ export default function DashaTimeline({
   const [pdIncludeMoon, setPdIncludeMoon] = useState(false)
   const gochar = useGocharRange(gocharSource)
 
-  const currentMDRef = useRef<HTMLDivElement>(null)
+  const currentMDRef = useRef<HTMLButtonElement>(null)
 
   function isSelectedPD(mdIndex: number, adIndex: number, pdIndex: number): boolean {
     return selectedPD?.[0] === mdIndex
@@ -169,6 +172,9 @@ export default function DashaTimeline({
             <p className="text-xs text-gray-400 mt-1">
               Balance at birth: {dashaTree.balance_years.toFixed(2)} years
             </p>
+            {gocharUnavailableReason && (
+              <p className="text-xs text-gray-400 mt-1">{gocharUnavailableReason}</p>
+            )}
           </div>
           {currentMDIndex >= 0 && (
             <div className="text-right">
@@ -194,16 +200,19 @@ export default function DashaTimeline({
               const widthPct = (md.duration_days / totalDays) * 100
               const isCurrent = i === currentMDIndex
               return (
-                <div
+                <button
+                  type="button"
                   key={i}
                   ref={isCurrent ? currentMDRef : undefined}
                   className={`${PLANET_COLORS[md.lord] ?? FALLBACK_COLOR} flex items-center justify-center text-[10px] font-medium text-white cursor-pointer hover:opacity-80 transition-opacity ${isCurrent ? 'ring-2 ring-white ring-inset' : ''}`}
                   style={{ width: `${widthPct}%` }}
                   onClick={() => { setExpandedMD(expandedMD === i ? null : i); setExpandedAD(null) }}
                   title={`${md.lord}: ${formatDate(md.start)} - ${formatDate(md.end)}`}
+                  aria-label={`${md.lord} Mahadasha, ${formatDate(md.start)} to ${formatDate(md.end)}`}
+                  aria-expanded={expandedMD === i}
                 >
                   {widthPct > 4 ? md.lord.substring(0, 3) : ''}
-                </div>
+                </button>
               )
             })}
           </div>
@@ -229,6 +238,8 @@ export default function DashaTimeline({
               className={`rounded-lg border transition-colors ${isCurrent ? 'border-brand-500 bg-brand-900/10' : 'border-gray-700 bg-gray-800/30'}`}
             >
               <button
+                type="button"
+                aria-expanded={isExpanded}
                 onClick={() => { setExpandedMD(isExpanded ? null : i); setExpandedAD(null) }}
                 className="w-full p-4 flex items-center justify-between text-left hover:bg-gray-700/20 rounded-lg transition-colors"
               >
@@ -264,6 +275,8 @@ export default function DashaTimeline({
                     return (
                       <div key={j} className="pl-3">
                         <button
+                          type="button"
+                          aria-expanded={isADExpanded}
                           onClick={() => setExpandedAD(isADExpanded ? null : j)}
                           className={`w-full rounded px-3 py-2 flex items-center justify-between text-xs transition-colors ${isCurrentAD ? 'bg-brand-900/30 border border-brand-700' : 'hover:bg-gray-700/40'}`}
                         >
@@ -298,6 +311,12 @@ export default function DashaTimeline({
                                   key={k}
                                   className={`rounded ${isCurrentPD ? 'bg-gold-900/30 border border-gold-700/50 text-gold-300' : 'text-gray-500'}`}
                                 >
+                                  {gocharUnavailableReason ? (
+                                    <div className="flex items-center justify-between gap-3 px-3 py-1.5 text-[10px]">
+                                      <span>{pdLabel}{isCurrentPD ? ' · active' : ''}</span>
+                                      <span className="whitespace-nowrap">{formatDateShort(pd.start)} → {formatDateShort(pd.end)}</span>
+                                    </div>
+                                  ) : (
                                   <button
                                     type="button"
                                     onClick={() => togglePDGochar(i, j, k, pd)}
@@ -321,6 +340,7 @@ export default function DashaTimeline({
                                       </span>
                                     </span>
                                   </button>
+                                  )}
 
                                   {isPDSelected && (
                                     <section

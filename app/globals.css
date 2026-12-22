@@ -323,3 +323,66 @@ body {
     text-wrap: balance;
   }
 }
+
+/*
+ * Contrast. Accent text and tinted chips were written for the dark theme, so the
+ * light theme gets darker text and pale tints. `:where` keeps these at the
+ * utility's own specificity, so hover and `dark:` variants still apply.
+ */
+:where(html:not(.dark)) .text-red-300,
+:where(html:not(.dark)) .text-red-400,
+:where(html:not(.dark)) .text-red-500 { color: rgb(185 28 28); }
+:where(html:not(.dark)) .bg-red-900\/20,
+:where(html:not(.dark)) .bg-red-900\/30,
+:where(html:not(.dark)) .bg-red-950\/30,
+:where(html:not(.dark)) .bg-red-950\/40,
+:where(html:not(.dark)) .bg-red-900\/40 { background-color: rgb(254 226 226); }
+:where(html:not(.dark)) .text-orange-300,
+:where(html:not(.dark)) .text-orange-400 { color: rgb(154 52 18); }
+:where(html:not(.dark)) .bg-orange-900\/20,
+:where(html:not(.dark)) .bg-orange-950\/40 { background-color: rgb(255 237 213); }
+:where(html:not(.dark)) .text-amber-300,
+:where(html:not(.dark)) .text-amber-400,
+:where(html:not(.dark)) .text-amber-500 { color: rgb(146 64 14); }
+:where(html:not(.dark)) .bg-amber-900\/20,
+:where(html:not(.dark)) .bg-amber-950\/40 { background-color: rgb(254 243 199); }
+:where(html:not(.dark)) .text-yellow-400 { color: rgb(133 77 14); }
+:where(html:not(.dark)) .bg-yellow-900\/30 { background-color: rgb(254 249 195); }
+:where(html:not(.dark)) .text-lime-400 { color: rgb(63 98 18); }
+:where(html:not(.dark)) .bg-lime-900\/30 { background-color: rgb(236 252 203); }
+:where(html:not(.dark)) .text-green-300,
+:where(html:not(.dark)) .text-green-400 { color: rgb(22 101 52); }
+:where(html:not(.dark)) .bg-green-900\/30,
+:where(html:not(.dark)) .bg-green-950\/40 { background-color: rgb(220 252 231); }
+:where(html:not(.dark)) .text-emerald-300,
+:where(html:not(.dark)) .text-emerald-400 { color: rgb(6 95 70); }
+:where(html:not(.dark)) .bg-emerald-900\/30 { background-color: rgb(209 250 229); }
+:where(html:not(.dark)) .text-blue-300,
+:where(html:not(.dark)) .text-blue-400 { color: rgb(29 78 216); }
+:where(html:not(.dark)) .bg-blue-950\/40 { background-color: rgb(219 234 254); }
+:where(html:not(.dark)) .text-indigo-300,
+:where(html:not(.dark)) .text-indigo-400 { color: rgb(67 56 202); }
+:where(html:not(.dark)) .bg-indigo-900\/10,
+:where(html:not(.dark)) .bg-indigo-900\/20,
+:where(html:not(.dark)) .bg-indigo-900\/30 { background-color: rgb(224 231 255); }
+:where(html:not(.dark)) .text-purple-300,
+:where(html:not(.dark)) .text-purple-400 { color: rgb(126 34 206); }
+:where(html:not(.dark)) .bg-purple-950\/40 { background-color: rgb(243 232 255); }
+:where(html:not(.dark)) .text-pink-300,
+:where(html:not(.dark)) .text-pink-400 { color: rgb(190 24 93); }
+:where(html:not(.dark)) .bg-pink-950\/40 { background-color: rgb(252 231 243); }
+:where(html:not(.dark)) .text-amber-500\/80 { color: rgb(146 64 14); }
+:where(html:not(.dark)) .text-brand-300,
+:where(html:not(.dark)) .text-brand-400 { color: rgb(var(--brand-primary-700)); }
+:where(html:not(.dark)) .text-gold-300,
+:where(html:not(.dark)) .text-gold-400,
+:where(html:not(.dark)) .text-gold-500 { color: rgb(var(--brand-accent-700)); }
+:where(html:not(.dark)) .bg-brand-900\/10,
+:where(html:not(.dark)) .bg-brand-900\/30,
+:where(html:not(.dark)) .bg-brand-900\/60 { background-color: rgb(var(--brand-primary-100)); }
+:where(html:not(.dark)) .bg-gold-900\/20,
+:where(html:not(.dark)) .bg-gold-900\/30,
+:where(html:not(.dark)) .bg-gold-900\/40 { background-color: rgb(var(--brand-accent-100)); }
+:where(html:not(.dark)) .text-gray-600 { color: rgb(var(--color-gray-500)); }
+:where(.dark) .text-gray-500,
+:where(.dark) .text-gray-600 { color: rgb(var(--color-gray-400)); }

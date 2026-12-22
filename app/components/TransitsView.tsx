@@ -42,6 +42,10 @@ interface TransitsViewProps {
   gocharSource: GocharRequestSource
   /** Natal D1 paired with the chart currently displayed. */
   natalD1?: unknown
+  /** Ayanamsa of the chart's calculation system. */
+  ayanamsaLabel?: string
+  /** Set when the calculation system cannot compute a date range. */
+  gocharUnavailableReason?: string
 }
 
 function utcCalendarDate(iso: string | undefined): string {
@@ -49,7 +53,14 @@ function utcCalendarDate(iso: string | undefined): string {
   return new Date().toISOString().slice(0, 10)
 }
 
-export default function TransitsView({ data: rawData, birthDate, gocharSource, natalD1 }: TransitsViewProps) {
+export default function TransitsView({
+  data: rawData,
+  birthDate,
+  gocharSource,
+  natalD1,
+  ayanamsaLabel = 'Lahiri',
+  gocharUnavailableReason,
+}: TransitsViewProps) {
   const [section, setSection] = useState<'gochar'|'sadesati'|'moon'|'asc'>('gochar')
   const [dateFrom, setDateFrom] = useState(() => utcCalendarDate(rawData?.asOf))
   const [dateTo, setDateTo] = useState(() => utcCalendarDate(rawData?.asOf))
@@ -79,7 +90,7 @@ export default function TransitsView({ data: rawData, birthDate, gocharSource, n
       {/* Sub-section tabs */}
       <div className="inline-flex rounded-lg border border-gray-700 overflow-hidden">
         {(['gochar','sadesati','moon','asc'] as const).map(k => (
-          <button key={k} onClick={()=>setSection(k)}
+          <button key={k} type="button" aria-pressed={section===k} onClick={()=>setSection(k)}
             className={`px-4 py-1.5 text-xs font-medium transition-colors ${section===k?'bg-indigo-600 text-white':'bg-gray-800 text-gray-400 hover:text-ink'}`}>
             {k==='gochar'?'Gochar':k==='sadesati'?'Sade Sati':k==='moon'?'Moon Transits':'Asc Transits'}
           </button>
@@ -93,7 +104,7 @@ export default function TransitsView({ data: rawData, birthDate, gocharSource, n
             <div className="bg-gray-800/50 px-4 py-3 border-b border-gray-700 flex justify-between">
               <div>
                 <h3 className="text-sm font-semibold">Current Gochar Positions</h3>
-                <p className="text-xs text-gray-500 mt-0.5">As of {fmtDate(data.asOf)} | Sidereal Lahiri</p>
+                <p className="text-xs text-gray-500 mt-0.5">As of {fmtDate(data.asOf)} | Sidereal {ayanamsaLabel}</p>
               </div>
               <div className="text-xs text-gray-500 text-right">
                 Natal Moon: <span className="text-slate-300">{data.natalMoonSign}</span><br/>
@@ -133,13 +144,17 @@ export default function TransitsView({ data: rawData, birthDate, gocharSource, n
             asOf={data.asOf}
             transits={Array.isArray(data.transits) ? data.transits : []}
             ascendantTransits={data.ascendantTransits}
+            ayanamsaLabel={ayanamsaLabel}
           />
 
           <section className="rounded-lg border border-gray-700 bg-gray-900/30 p-4" aria-labelledby="gochar-range-heading">
             <div className="mb-3">
               <h3 id="gochar-range-heading" className="text-sm font-semibold">Gochar by date range</h3>
-              <p className="mt-0.5 text-xs text-gray-500">Lahiri sidereal Gochar. Calendar dates are inclusive; returned intervals are UTC.</p>
+              <p className="mt-0.5 text-xs text-gray-500">{ayanamsaLabel} sidereal Gochar. Calendar dates are inclusive; returned intervals are UTC.</p>
             </div>
+            {gocharUnavailableReason ? (
+              <p role="status" className="text-xs text-gray-400">{gocharUnavailableReason}</p>
+            ) : (
             <form
               className="flex flex-wrap items-end gap-3"
               onSubmit={(event) => {
@@ -187,6 +202,7 @@ export default function TransitsView({ data: rawData, birthDate, gocharSource, n
                 {gochar.loading ? 'Loading Gochar…' : 'View Gochar'}
               </button>
             </form>
+            )}
             {gochar.error && (
               <p role="status" className="mt-3 rounded border border-red-800 bg-red-950/30 px-3 py-2 text-xs text-red-300">
                 {gochar.error}

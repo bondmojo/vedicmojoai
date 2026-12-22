@@ -9,6 +9,15 @@ Newest release first. Each entry covers one merge to `main`.
 
 ## Unreleased
 
+- **Chart Computation page fixes.** Choose the calculation system on the form as
+  well as in Account. Save and Run AI Analysis now store the chart on screen:
+  they are disabled after birth details change until you compute again (before,
+  they saved the unseen form values). Varshaphal and Copy for AI follow the
+  chart's calculation system, and SSS results are no longer labelled Lahiri. In
+  Copy for AI's JSON, `ayanamsa_lahiri` is now `ayanamsa` with `ayanamsa_name`,
+  `calculation_system` is added, and `transits_gochar` is no longer empty. Also:
+  a menu on narrow screens, readable light theme, clearer errors, redirect to
+  sign-in when the session has expired, and keyboard and screen-reader fixes.
 - **Node.js 24.** The pinned Node version moves from 20.x to 24.x
   (`package.json` `engines.node`, `.nvmrc`, `Dockerfile`). Vercel discontinued
   Node 20 builds in October 2026, so every deploy failed until this change.

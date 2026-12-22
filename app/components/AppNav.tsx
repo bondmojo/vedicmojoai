@@ -7,7 +7,8 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { Sparkles, LogOut } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Sparkles, LogOut, Menu, X } from 'lucide-react'
 import ThemeToggle from './ThemeToggle'
 import { cn } from '@/lib/utils'
 
@@ -31,6 +32,9 @@ function isActive(pathname: string, href: string): boolean {
 export default function AppNav() {
   const pathname = usePathname()
   const router = useRouter()
+  const [menuOpen, setMenuOpen] = useState(false)
+
+  useEffect(() => { setMenuOpen(false) }, [pathname])
 
   if (AUTH_PAGES.includes(pathname)) {
     return null
@@ -52,7 +56,7 @@ export default function AppNav() {
         </Link>
 
         {/* Primary nav */}
-        <nav className="hidden md:flex items-center gap-1">
+        <nav aria-label="Main" className="hidden lg:flex items-center gap-1">
           {NAV_LINKS.map((link) => {
             const active = isActive(pathname, link.href)
             return (
@@ -82,8 +86,46 @@ export default function AppNav() {
           >
             <LogOut className="h-[18px] w-[18px]" aria-hidden="true" />
           </button>
+          <button
+            type="button"
+            onClick={() => setMenuOpen((open) => !open)}
+            aria-label="Menu"
+            aria-expanded={menuOpen}
+            aria-controls="app-nav-menu"
+            className="lg:hidden rounded-md p-1.5 text-muted-foreground hover:bg-accent/60 hover:text-foreground transition-colors"
+          >
+            {menuOpen
+              ? <X className="h-[18px] w-[18px]" aria-hidden="true" />
+              : <Menu className="h-[18px] w-[18px]" aria-hidden="true" />}
+          </button>
         </div>
       </div>
+
+      {menuOpen && (
+        <nav
+          id="app-nav-menu"
+          aria-label="Main"
+          onKeyDown={(event) => { if (event.key === 'Escape') setMenuOpen(false) }}
+          className="lg:hidden border-b border-border bg-card px-6 py-2 shadow-lg"
+        >
+          {NAV_LINKS.map((link) => (
+            <Link
+              key={link.href}
+              href={link.href}
+              onClick={() => setMenuOpen(false)}
+              aria-current={isActive(pathname, link.href) ? 'page' : undefined}
+              className={cn(
+                'block rounded-md px-3 py-2 text-sm font-medium',
+                isActive(pathname, link.href)
+                  ? 'bg-accent text-foreground'
+                  : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
+              )}
+            >
+              {link.label}
+            </Link>
+          ))}
+        </nav>
+      )}
     </header>
   )
 }

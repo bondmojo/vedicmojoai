@@ -45,7 +45,7 @@ export default function GocharRangeTable({ result, label }: GocharRangeTableProp
       </div>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[48rem] text-sm">
-          <caption className="sr-only">Dated Lahiri sidereal Gochar occupancy intervals in UTC</caption>
+          <caption className="sr-only">Dated sidereal Gochar occupancy intervals in UTC</caption>
           <thead>
             <tr className="text-xs text-gray-400 border-b border-gray-700">
               <th scope="col" className="px-3 py-2 text-left">Graha</th>

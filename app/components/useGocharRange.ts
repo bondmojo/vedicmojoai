@@ -59,6 +59,20 @@ export function gocharErrorMessage(payload: unknown): string {
   return 'Gochar range request failed.'
 }
 
+/** The API names its own fields; the form calls them something else. */
+function readableGocharMessage(message: string): string {
+  return message
+    .replace(/dateFrom must be strictly before dateTo.*$/, 'The From date must be before the To date.')
+    .replace(
+      /Requested span \([^)]*\) exceeds the 1096 days limit for includeMoon=false/,
+      'Choose a range of 3 years or less.',
+    )
+    .replace(
+      /Requested span \([^)]*\) exceeds the 366 days limit for includeMoon=true/,
+      'With the Moon included, choose a range of 1 year or less.',
+    )
+}
+
 function sourceCacheKey(source: GocharRequestSource): string {
   return source.kind === 'saved'
     ? `saved:${source.unifiedChartId}`
@@ -138,7 +152,7 @@ export function useGocharRange(source: GocharRequestSource): UseGocharRangeResul
       if (requestId !== requestSequence.current) return
 
       if (!response.ok) {
-        setErrorState({ sourceKey: requestSourceKey, value: gocharErrorMessage(payload) })
+        setErrorState({ sourceKey: requestSourceKey, value: readableGocharMessage(gocharErrorMessage(payload)) })
         return
       }
 

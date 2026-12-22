@@ -7,31 +7,21 @@
  * year's dashas (natal Vimshottari + Tajika Mudda), and the annual planets +
  * annual Shadbala.
  *
- * Self-contained: it fetches /api/compute/varshaphal using the current birth
- * form so the practitioner can flip between years without recomputing the natal
- * chart.
+ * Self-contained: it fetches /api/compute/varshaphal using the birth data (and
+ * calculation system) of the chart on screen, so the practitioner can flip
+ * between years without recomputing the natal chart.
  */
 'use client'
 
 import { useState } from 'react'
-import type { MuddaDasha, TajikaSignAspect, VarshaNatalDasha } from '@/engine/compute/types'
+import type { BirthInput, MuddaDasha, TajikaSignAspect, VarshaNatalDasha } from '@/engine/compute/types'
+import { apiErrorMessage, readJson } from '@/lib/api-error'
+import { SectionUnavailable } from './SectionUnavailable'
 
 const PLANET_COLORS: Record<string, string> = {
   Sun: 'text-orange-400', Moon: 'text-slate-300', Mars: 'text-red-400',
   Mercury: 'text-green-400', Jupiter: 'text-yellow-400', Venus: 'text-pink-400',
   Saturn: 'text-blue-400', Rahu: 'text-gray-400', Ketu: 'text-purple-400',
-}
-
-interface ComputeForm {
-  name: string
-  date: string
-  time: string
-  timezone: string
-  latitude: string
-  longitude: string
-  placeId: string | null
-  placeLabel: string
-  sunriseMode: 'precise' | 'jhora'
 }
 
 interface PanchavargeeyaEntry {
@@ -137,41 +127,44 @@ function shadGradeColor(grade: string): string {
   return 'text-red-400'
 }
 
-export default function VarshaphalView({ form }: { form: ComputeForm }) {
-  const [year, setYear] = useState<number>(CURRENT_YEAR)
+export default function VarshaphalView({
+  birthData,
+  unavailableReason,
+}: {
+  /** Birth data paired with the chart on screen; null before a chart exists. */
+  birthData: BirthInput | null
+  /** Set when the chart's calculation system has no Varshaphal. */
+  unavailableReason?: string
+}) {
+  const [yearText, setYearText] = useState(String(CURRENT_YEAR))
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [data, setData] = useState<VarshaphalData | null>(null)
   // Timezone the shown result was computed with, so later form edits don't shift its dates.
   const [tzHours, setTzHours] = useState(0)
 
-  const canCompute = form.date && form.time && form.latitude && form.longitude
+  if (unavailableReason) return <SectionUnavailable section="Varshaphal" reason={unavailableReason} />
+
+  const year = Number(yearText)
+  const canCompute = birthData !== null && Number.isInteger(year) && year >= 1800 && year <= 2399
 
   async function handleCompute() {
+    if (!birthData) return
     setLoading(true)
     setError(null)
     try {
       const res = await fetch('/api/compute/varshaphal', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: form.name || undefined,
-          date: form.date,
-          time: form.time,
-          timezone: parseFloat(form.timezone),
-          latitude: parseFloat(form.latitude),
-          longitude: parseFloat(form.longitude),
-          sunriseMode: form.sunriseMode,
-          varshaYear: year,
-        }),
+        body: JSON.stringify({ ...birthData, varshaYear: year }),
       })
-      const json = await res.json()
+      const json = await readJson(res)
       if (!res.ok) {
-        setError(json.error || 'Varshaphal computation failed')
+        setError(apiErrorMessage(json, res.status, 'Varshaphal computation failed'))
         return
       }
       setData(json.varshaphal)
-      setTzHours(parseFloat(form.timezone) || 0)
+      setTzHours(birthData.timezone || 0)
     } catch {
       setError('Network error')
     } finally {
@@ -191,13 +184,14 @@ export default function VarshaphalView({ form }: { form: ComputeForm }) {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <label className="text-xs text-gray-400">Year</label>
+            <label htmlFor="varshaphal-year" className="text-xs text-gray-400">Year</label>
             <input
+              id="varshaphal-year"
               type="number"
               min={1800}
               max={2399}
-              value={year}
-              onChange={(e) => setYear(parseInt(e.target.value || String(CURRENT_YEAR), 10))}
+              value={yearText}
+              onChange={(e) => setYearText(e.target.value)}
               className="w-24 rounded-lg bg-gray-900 border border-gray-600 px-3 py-1.5 text-ink focus:border-indigo-500 focus:outline-none font-mono"
             />
             <button
@@ -211,7 +205,11 @@ export default function VarshaphalView({ form }: { form: ComputeForm }) {
           </div>
         </div>
         {!canCompute && (
-          <p className="mt-2 text-xs text-amber-500">Compute a natal chart first (birth data is required).</p>
+          <p className="mt-2 text-xs text-amber-500">
+            {birthData === null
+              ? 'Compute a natal chart first (birth data is required).'
+              : 'Enter a year from 1800 to 2399.'}
+          </p>
         )}
       </div>
 
