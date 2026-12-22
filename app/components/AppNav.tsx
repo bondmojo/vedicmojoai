@@ -7,7 +7,7 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Sparkles, LogOut, Menu, X } from 'lucide-react'
 import ThemeToggle from './ThemeToggle'
 import { cn } from '@/lib/utils'
@@ -36,6 +36,28 @@ export default function AppNav() {
 
   useEffect(() => { setMenuOpen(false) }, [pathname])
 
+  const headerRef = useRef<HTMLElement>(null)
+  const menuButtonRef = useRef<HTMLButtonElement>(null)
+
+  // Escape (wherever focus is) and a click outside the header close the menu.
+  useEffect(() => {
+    if (!menuOpen) return
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return
+      setMenuOpen(false)
+      menuButtonRef.current?.focus()
+    }
+    function onPointerDown(event: PointerEvent) {
+      if (!headerRef.current?.contains(event.target as Node)) setMenuOpen(false)
+    }
+    document.addEventListener('keydown', onKeyDown)
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      document.removeEventListener('pointerdown', onPointerDown)
+    }
+  }, [menuOpen])
+
   if (AUTH_PAGES.includes(pathname)) {
     return null
   }
@@ -47,7 +69,7 @@ export default function AppNav() {
   }
 
   return (
-    <header className="sticky top-0 z-40 h-14 w-full border-b border-border bg-card/80 backdrop-blur">
+    <header ref={headerRef} className="sticky top-0 z-40 h-14 w-full border-b border-border bg-card/80 backdrop-blur">
       <div className="mx-auto flex h-full max-w-7xl items-center justify-between px-6">
         {/* Brand */}
         <Link href="/" className="flex items-center gap-2 shrink-0">
@@ -88,6 +110,7 @@ export default function AppNav() {
           </button>
           <button
             type="button"
+            ref={menuButtonRef}
             onClick={() => setMenuOpen((open) => !open)}
             aria-label="Menu"
             aria-expanded={menuOpen}
@@ -105,7 +128,6 @@ export default function AppNav() {
         <nav
           id="app-nav-menu"
           aria-label="Main"
-          onKeyDown={(event) => { if (event.key === 'Escape') setMenuOpen(false) }}
           className="lg:hidden border-b border-border bg-card px-6 py-2 shadow-lg"
         >
           {NAV_LINKS.map((link) => (

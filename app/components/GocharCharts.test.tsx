@@ -60,7 +60,7 @@ describe('GocharCharts', () => {
     })
 
     expect(textOf(tree)).toContain('Current Gochar charts')
-    expect(textOf(tree)).toContain('2024-05-14T08:00:00.000Z')
+    expect(textOf(tree)).toContain('14 May 2024, 08:00:00 UTC')
     expect(charts).toHaveLength(4)
     expect(charts.map((chart) => chart.props.chart.name)).toEqual([
       'Natal Rāśi',

@@ -95,7 +95,7 @@ interface Props {
   charaDasha?: Record<string, unknown>
   form: CopyForAIForm
   /** Calculation system and ayanamsa the chart was computed with. */
-  calculation?: { system: string; ayanamsa: string }
+  calculation?: { system: string; ayanamsa: string; sunriseRule?: string }
   /** True when that system has no Chara Dasha, so it cannot be copied. */
   charaDashaUnavailable?: boolean
   onClose: () => void
@@ -115,7 +115,9 @@ export function buildPayload(
   const out: Record<string, unknown> = {}
 
   // Always stated, so the numbers are never read under the wrong system.
-  if (calculation && selected.size > 0) out.calculation_system = calculation
+  if (calculation && selected.size > 0) {
+    out.calculation_system = { system: calculation.system, ayanamsa: calculation.ayanamsa }
+  }
 
   if (selected.has('birth_info')) {
     const birthInfo: Record<string, unknown> = {
@@ -125,7 +127,7 @@ export function buildPayload(
       timezone_offset_hours: parseFloat(form.timezone),
       latitude: parseFloat(form.latitude),
       longitude: parseFloat(form.longitude),
-      sunrise_convention: form.sunriseMode,
+      sunrise_convention: calculation?.sunriseRule ?? form.sunriseMode,
     }
 
     // Manual coordinates deliberately have no authoritative place label.

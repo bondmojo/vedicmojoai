@@ -10,6 +10,7 @@
 
 import { useState } from 'react'
 import { planetColorClass } from '@/lib/brandColors'
+import { formatDay } from '@/lib/format-display'
 
 interface CharaAntardasha {
   sign: string
@@ -44,7 +45,10 @@ interface CharaDasha {
   periods: CharaPeriod[]
 }
 
-const SIGN_SHORT = ['Ari', 'Tau', 'Gem', 'Can', 'Leo', 'Vir', 'Lib', 'Sco', 'Sag', 'Cap', 'Aqu', 'Pis']
+const SIGN_NAMES = [
+  'Aries', 'Taurus', 'Gemini', 'Cancer', 'Leo', 'Virgo',
+  'Libra', 'Scorpio', 'Sagittarius', 'Capricorn', 'Aquarius', 'Pisces',
+]
 
 // Distinct color per sign (by element) for the timeline bar / dots.
 const ELEMENT_COLOR = (signNumber: number): string => {
@@ -52,12 +56,6 @@ const ELEMENT_COLOR = (signNumber: number): string => {
   return ['bg-red-600', 'bg-amber-700', 'bg-sky-600', 'bg-teal-600'][el]
 }
 
-function formatDate(s: string): string {
-  return new Date(s).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
-}
-function formatDateShort(s: string): string {
-  return new Date(s).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })
-}
 function isActive(start: string, end: string, now: Date): boolean {
   return new Date(start) <= now && new Date(end) > now
 }
@@ -122,14 +120,16 @@ export default function CharaDashaView({ charaDasha }: { charaDasha: CharaDasha 
               className={`rounded-lg border transition-colors ${isCurrent ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-900/10' : 'border-gray-700 bg-gray-800/30'}`}
             >
               <button
+                type="button"
+                aria-expanded={isExpanded}
                 onClick={() => setExpanded(isExpanded ? null : i)}
-                className="w-full p-4 flex items-center justify-between text-left hover:bg-gray-700/20 rounded-lg transition-colors"
+                className="w-full p-4 flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between text-left hover:bg-gray-700/20 rounded-lg transition-colors"
               >
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <div className={`w-3 h-3 rounded-full ${ELEMENT_COLOR(p.signNumber)}`} />
                   <span className="font-medium text-sm text-ink">{p.sign} Dasha</span>
                   <span className="text-xs text-gray-500" title={p.lordRule}>
-                    lord <span className={planetColorClass(p.lord)}>{p.lord}</span> in {SIGN_SHORT[p.lordSignNumber - 1]}
+                    lord <span className={planetColorClass(p.lord)}>{p.lord}</span> in {SIGN_NAMES[p.lordSignNumber - 1]}
                   </span>
                   {isCurrent && (
                     <span className="text-xs text-indigo-700 dark:text-indigo-400 font-medium px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-900/30 border border-indigo-300 dark:border-indigo-700">
@@ -137,12 +137,19 @@ export default function CharaDashaView({ charaDasha }: { charaDasha: CharaDasha 
                     </span>
                   )}
                   {p.cycle > 1 && (
-                    <span className="text-[10px] text-gray-600">cycle {p.cycle}</span>
+                    <span className="whitespace-nowrap text-[10px] text-gray-600">cycle {p.cycle}</span>
                   )}
                 </div>
-                <div className="text-xs text-gray-400">
-                  {formatDate(p.start)} → {formatDate(p.end)}
-                  <span className="ml-2 text-gray-500">({p.durationYears}y)</span>
+                <div className="flex items-center gap-2 text-xs text-gray-400">
+                  <span>
+                    {formatDay(p.start)} → {formatDay(p.end)}
+                    <span className="ml-2 text-gray-500">
+                      {p.durationYears === 0 ? '(0y: no time for this sign in this cycle)' : `(${p.durationYears}y)`}
+                    </span>
+                  </span>
+                  <svg aria-hidden="true" className={`w-4 h-4 shrink-0 text-gray-500 transition-transform ${isExpanded ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                  </svg>
                 </div>
               </button>
 
@@ -154,7 +161,7 @@ export default function CharaDashaView({ charaDasha }: { charaDasha: CharaDasha 
                       return (
                         <div
                           key={j}
-                          className={`flex items-center justify-between px-3 py-1.5 text-xs rounded ${adActive ? 'bg-indigo-100 dark:bg-indigo-900/30 border border-indigo-300 dark:border-indigo-700 text-indigo-800 dark:text-indigo-300' : 'text-gray-400'}`}
+                          className={`flex flex-wrap items-center justify-between gap-x-2 px-3 py-1.5 text-xs rounded ${adActive ? 'bg-indigo-100 dark:bg-indigo-900/30 border border-indigo-300 dark:border-indigo-700 text-indigo-800 dark:text-indigo-300' : 'text-gray-400'}`}
                         >
                           <span className="flex items-center gap-2">
                             <span className={`w-2 h-2 rounded-full ${ELEMENT_COLOR(ad.signNumber)}`} />
@@ -162,7 +169,7 @@ export default function CharaDashaView({ charaDasha }: { charaDasha: CharaDasha 
                             {adActive && <span className="text-[10px] text-indigo-700 dark:text-indigo-400">active</span>}
                           </span>
                           <span className="text-gray-500">
-                            {formatDateShort(ad.start)} → {formatDateShort(ad.end)}
+                            {formatDay(ad.start)} → {formatDay(ad.end)}
                           </span>
                         </div>
                       )

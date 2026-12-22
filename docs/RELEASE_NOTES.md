@@ -18,6 +18,10 @@ Newest release first. Each entry covers one merge to `main`.
   `calculation_system` is added, and `transits_gochar` is no longer empty. Also:
   a menu on narrow screens, readable light theme, clearer errors, redirect to
   sign-in when the session has expired, and keyboard and screen-reader fixes.
+  Choosing another system on a saved chart now keeps the saved chart linked, so
+  going back and saving updates it. Phone layouts no longer cut off charts and
+  tables, chart labels no longer overlap, and dates, degrees and yoga rule names
+  are written in plain words.
 - **Node.js 24.** The pinned Node version moves from 20.x to 24.x
   (`package.json` `engines.node`, `.nvmrc`, `Dockerfile`). Vercel discontinued
   Node 20 builds in October 2026, so every deploy failed until this change.

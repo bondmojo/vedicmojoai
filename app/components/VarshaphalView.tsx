@@ -16,6 +16,9 @@
 import { useState } from 'react'
 import type { BirthInput, MuddaDasha, TajikaSignAspect, VarshaNatalDasha } from '@/engine/compute/types'
 import { apiErrorMessage, readJson } from '@/lib/api-error'
+import { dignityText, formatDay, formatDayTime } from '@/lib/format-display'
+import { redirectIfSignedOut, UNREACHABLE_MESSAGE } from '@/lib/session-redirect'
+import { watchOverflow } from './watchOverflow'
 import { SectionUnavailable } from './SectionUnavailable'
 
 const PLANET_COLORS: Record<string, string> = {
@@ -112,13 +115,19 @@ function pvGradeColor(grade: string): string {
 
 /** ISO UTC instant → local date (and time) in the birth timezone, given in offset hours. */
 function birthTz(iso: string, tzHours: number, withTime = false): string {
-  const local = new Date(Date.parse(iso) + tzHours * 3_600_000).toISOString()
-  return withTime ? `${local.slice(0, 10)} ${local.slice(11, 16)}` : local.slice(0, 10)
+  // Shift into the birth timezone, then read the shifted instant as UTC.
+  const local = Date.parse(iso) + tzHours * 3_600_000
+  return withTime ? formatDayTime(local, 'UTC') : formatDay(local, 'UTC')
 }
 
 function runsAt(period: { start: string; end: string }, iso: string): boolean {
   const t = Date.parse(iso)
   return Date.parse(period.start) <= t && t < Date.parse(period.end)
+}
+
+/** "VeryStrong" → "Very strong". */
+function gradeText(grade: string): string {
+  return dignityText(grade.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase())
 }
 
 function shadGradeColor(grade: string): string {
@@ -158,6 +167,7 @@ export default function VarshaphalView({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...birthData, varshaYear: year }),
       })
+      if (redirectIfSignedOut(res)) return
       const json = await readJson(res)
       if (!res.ok) {
         setError(apiErrorMessage(json, res.status, 'Varshaphal computation failed'))
@@ -166,7 +176,7 @@ export default function VarshaphalView({
       setData(json.varshaphal)
       setTzHours(birthData.timezone || 0)
     } catch {
-      setError('Network error')
+      setError(UNREACHABLE_MESSAGE)
     } finally {
       setLoading(false)
     }
@@ -287,12 +297,14 @@ export default function VarshaphalView({
           </div>
 
           {/* Panchavargeeya Bala table */}
-          <div className="rounded-lg border border-gray-700 bg-gray-800/30 p-4 overflow-x-auto">
+          <div className="rounded-lg border border-gray-700 bg-gray-800/30 p-4">
             <h4 className="text-sm font-semibold mb-2">Panchavargeeya Bala (Tajika 5-fold strength)</h4>
+            <div className="scroll-cue">
+            <div ref={watchOverflow} className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
                 <tr className="text-gray-500 border-b border-gray-700">
-                  <th className="text-left py-1.5 pr-3">Planet</th>
+                  <th className="sticky-cell text-left py-1.5 pr-3">Planet</th>
                   <th className="text-right px-2">Kshetra /30</th>
                   <th className="text-right px-2">Uccha /20</th>
                   <th className="text-right px-2">Hadda /15</th>
@@ -305,7 +317,7 @@ export default function VarshaphalView({
               <tbody>
                 {data.panchavargeeyaBala.map((e) => (
                   <tr key={e.planet} className="border-b border-gray-800">
-                    <td className={`py-1.5 pr-3 font-medium ${PLANET_COLORS[e.planet] ?? 'text-ink'}`}>{e.planet}</td>
+                    <td className={`sticky-cell py-1.5 pr-3 font-medium ${PLANET_COLORS[e.planet] ?? 'text-ink'}`}>{e.planet}</td>
                     <td className="text-right px-2 text-gray-300 font-mono">{e.kshetraBala.toFixed(2)}</td>
                     <td className="text-right px-2 text-gray-300 font-mono">{e.ucchaBala.toFixed(2)}</td>
                     <td className="text-right px-2 text-gray-300 font-mono">{e.haddaBala.toFixed(2)}</td>
@@ -313,12 +325,14 @@ export default function VarshaphalView({
                     <td className="text-right px-2 text-gray-300 font-mono">{e.navamsaBala.toFixed(2)}</td>
                     <td className="text-right px-2 text-ink font-mono font-semibold">{e.finalBala.toFixed(2)}</td>
                     <td className="pl-3">
-                      <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded border ${pvGradeColor(e.grade)}`}>{e.grade}</span>
+                      <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded border ${pvGradeColor(e.grade)}`}>{gradeText(e.grade)}</span>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            </div>
+            </div>
           </div>
 
           {/* Dashas for the year: natal Vimshottari + Tajika Mudda */}

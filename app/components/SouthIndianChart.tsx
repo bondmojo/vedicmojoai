@@ -6,7 +6,8 @@
  */
 'use client'
 
-import { PLANET_ABBR, PLANET_TEXT_CLASS, SIGNS_SHORT, ChartData, dignitySuffix } from './chartTypes'
+import { PLANET_ABBR, PLANET_TEXT_CLASS, MARKER_FILL, SIGNS_SHORT, ChartData, dignitySuffix } from './chartTypes'
+import { layoutLabels } from './chartLabels'
 import { CELL_SIZE, GRID_SIZE, SOUTH_LAYOUT } from './chartGeometry'
 
 // ─── Sign grid layout (South Indian) ────────────────────────────────
@@ -19,15 +20,9 @@ import { CELL_SIZE, GRID_SIZE, SOUTH_LAYOUT } from './chartGeometry'
 
 const SI_LAYOUT = SOUTH_LAYOUT
 
-/**
- * `color` is an inline hex `fill` for the fixed-hue Arudha/Special-Lagna/
- * Upagraha markers; `className` is the theme-responsive Tailwind class for
- * planet cells (`PLANET_TEXT_CLASS`) — exactly one of the two is set.
- */
 interface CellContent {
   label: string
-  color?: string
-  className?: string
+  className: string
 }
 
 function getCellContent(signNumber: number, chart: ChartData): CellContent[] {
@@ -45,7 +40,7 @@ function getCellContent(signNumber: number, chart: ChartData): CellContent[] {
   if (chart.arudhaPadas) {
     for (const ap of chart.arudhaPadas) {
       if (ap.signNumber === signNumber) {
-        items.push({ label: ap.abbr, color: '#f59e0b' })
+        items.push({ label: ap.abbr, className: MARKER_FILL.arudha })
       }
     }
   }
@@ -53,7 +48,7 @@ function getCellContent(signNumber: number, chart: ChartData): CellContent[] {
   if (chart.specialLagnas) {
     for (const sl of chart.specialLagnas) {
       if (sl.signNumber === signNumber) {
-        items.push({ label: sl.abbr, color: '#e879f9' })
+        items.push({ label: sl.abbr, className: MARKER_FILL.specialLagna })
       }
     }
   }
@@ -61,7 +56,7 @@ function getCellContent(signNumber: number, chart: ChartData): CellContent[] {
   if (chart.upagrahas) {
     for (const ug of chart.upagrahas) {
       if (ug.signNumber === signNumber) {
-        items.push({ label: `(${ug.abbr})`, color: '#9ca3af' })
+        items.push({ label: `(${ug.abbr})`, className: MARKER_FILL.upagraha })
       }
     }
   }
@@ -84,10 +79,11 @@ function SignCell({
   const cx = col * CELL_SIZE
   const cy = row * CELL_SIZE
   const items = getCellContent(signNumber, chart)
-  const lineH = 13
-  const rows: CellContent[][] = []
-  for (let i = 0; i < items.length; i += 3) rows.push(items.slice(i, i + 3))
-  const contentStartY = cy + 22
+  // The strip along the top of the cell holds the sign name.
+  const { fontSize, positions } = layoutLabels(
+    items.map((item) => item.label),
+    { cx: cx + CELL_SIZE / 2, cy: cy + 68, w: CELL_SIZE - 8, h: CELL_SIZE - 24 },
+  )
 
   return (
     <g>
@@ -100,31 +96,26 @@ function SignCell({
       />
       {/* Sign name */}
       <text
-        x={cx + 4} y={cy + 12}
-        fontSize="9" fill={isLagna ? '#818cf8' : '#4b5563'}
+        x={cx + 4} y={cy + 14}
+        fontSize="13" className={isLagna ? 'fill-indigo-600 dark:fill-indigo-400' : 'fill-gray-500'}
         fontWeight={isLagna ? 'bold' : 'normal'}
       >
         {SIGNS_SHORT[signNumber - 1]}{isLagna ? ' ▲' : ''}
       </text>
       {/* Content items */}
-      {rows.map((row, ri) => {
-        const rowW = row.length * 22
-        const startX = cx + CELL_SIZE / 2 - rowW / 2 + 11
-        return row.map((item, ci) => (
-          <text
-            key={`${ri}-${ci}`}
-            x={startX + ci * 22}
-            y={contentStartY + ri * lineH}
-            textAnchor="middle"
-            dominantBaseline="central"
-            fontSize="10"
-            fill={item.color}
-            className={item.className}
-          >
-            {item.label}
-          </text>
-        ))
-      })}
+      {items.map((item, i) => (
+        <text
+          key={i}
+          x={positions[i].x}
+          y={positions[i].y}
+          textAnchor="middle"
+          dominantBaseline="central"
+          fontSize={fontSize}
+          className={item.className}
+        >
+          {item.label}
+        </text>
+      ))}
     </g>
   )
 }
@@ -137,7 +128,7 @@ export default function SouthIndianChart({
   size?: number
 }) {
   return (
-    <div className="rounded-xl border border-border bg-card p-3 shadow-sm">
+    <div className="rounded-xl border border-border bg-card p-1 sm:p-3 shadow-sm">
       <div className="flex items-center justify-between mb-2">
         <h3 className="text-sm font-semibold text-ink">
           {chart.shortName} — {chart.name}
@@ -149,7 +140,7 @@ export default function SouthIndianChart({
         width={size}
         height={size}
         className="block mx-auto"
-        style={{ maxWidth: '100%' }}
+        style={{ maxWidth: '100%', height: 'auto' }}
       >
         <rect width={GRID_SIZE} height={GRID_SIZE} className="fill-white dark:fill-[#111827]" />
         {/* Center 4 empty cells */}

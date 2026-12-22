@@ -22,6 +22,7 @@ import BinduChart, { type BinduCell } from './BinduChart'
 import BinduLegend from './BinduLegend'
 import { SectionUnavailable } from './SectionUnavailable'
 import { guardSection, isArrayOfLength, isPlainObject } from './sectionGuards'
+import { watchOverflow } from './watchOverflow'
 
 type IndexMode = 'sign' | 'house'
 type DiagramStyle = 'north' | 'south'
@@ -87,6 +88,8 @@ export default function AshtakavargaView({ data: rawData }: { data: Ashtakavarga
             <span className="text-sm text-gray-400">Index by:</span>
             <div className="inline-flex rounded-lg border border-gray-600 overflow-hidden">
               <button
+                type="button"
+                aria-pressed={indexMode === 'sign'}
                 onClick={() => setIndexMode('sign')}
                 className={`px-3 py-1 text-xs font-medium transition-colors ${
                   indexMode === 'sign' ? 'bg-indigo-600 text-white' : 'bg-gray-800 text-gray-400 hover:text-ink'
@@ -95,6 +98,8 @@ export default function AshtakavargaView({ data: rawData }: { data: Ashtakavarga
                 Sign
               </button>
               <button
+                type="button"
+                aria-pressed={indexMode === 'house'}
                 onClick={() => setIndexMode('house')}
                 className={`px-3 py-1 text-xs font-medium transition-colors ${
                   indexMode === 'house' ? 'bg-indigo-600 text-white' : 'bg-gray-800 text-gray-400 hover:text-ink'
@@ -112,6 +117,8 @@ export default function AshtakavargaView({ data: rawData }: { data: Ashtakavarga
           <span className="text-sm text-gray-400">Diagram style:</span>
           <div className="inline-flex rounded-lg border border-gray-600 overflow-hidden">
             <button
+              type="button"
+              aria-pressed={diagramStyle === 'north'}
               onClick={() => setDiagramStyle('north')}
               className={`px-3 py-1 text-xs font-medium transition-colors ${
                 diagramStyle === 'north' ? 'bg-indigo-600 text-white' : 'bg-gray-800 text-gray-400 hover:text-ink'
@@ -120,6 +127,8 @@ export default function AshtakavargaView({ data: rawData }: { data: Ashtakavarga
               North Indian
             </button>
             <button
+              type="button"
+              aria-pressed={diagramStyle === 'south'}
               onClick={() => setDiagramStyle('south')}
               className={`px-3 py-1 text-xs font-medium transition-colors ${
                 diagramStyle === 'south' ? 'bg-indigo-600 text-white' : 'bg-gray-800 text-gray-400 hover:text-ink'
@@ -142,7 +151,7 @@ export default function AshtakavargaView({ data: rawData }: { data: Ashtakavarga
           </p>
         </div>
         <div className="p-4 space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <BinduChart
               title="SAV"
               seriesLabel="SAV"
@@ -188,11 +197,13 @@ export default function AshtakavargaView({ data: rawData }: { data: Ashtakavarga
             Bindu counts per {indexMode === 'house' ? 'house (0–8 scale for BAV, 0–56 for SAV)' : 'sign (0–8 scale for BAV, 0–56 for SAV)'}
           </p>
         </div>
-        <div className="p-4 overflow-x-auto">
+        <div className="p-4">
+          <div className="scroll-cue">
+          <div ref={watchOverflow} className="overflow-x-auto">
           <table className="w-full text-xs">
             <thead>
               <tr className="text-gray-500 border-b border-gray-700">
-                <th className="px-2 py-1 text-left">Planet</th>
+                <th className="sticky-cell px-2 py-1 text-left">Planet</th>
                 {slots.labels.map((label, i) => (
                   <th key={`${label}-${i}`} className="px-2 py-1 text-center">{label}</th>
                 ))}
@@ -205,7 +216,7 @@ export default function AshtakavargaView({ data: rawData }: { data: Ashtakavarga
                 const total = sumCounts(counts)
                 return (
                   <tr key={planet} className="border-b border-gray-800">
-                    <td className={`px-2 py-1.5 font-medium ${planetColorClass(planet)}`}>
+                    <td className={`sticky-cell px-2 py-1.5 font-medium ${planetColorClass(planet)}`}>
                       {planet}
                     </td>
                     {counts.map((count, i) => (
@@ -221,7 +232,7 @@ export default function AshtakavargaView({ data: rawData }: { data: Ashtakavarga
               })}
               {/* SAV row */}
               <tr className="border-t-2 border-gray-600 font-bold">
-                <td className="px-2 py-1.5 text-ink">SAV</td>
+                <td className="sticky-cell px-2 py-1.5 text-ink">SAV</td>
                 {slots.sav.map((count, i) => (
                   <td key={i} className={`px-2 py-1.5 text-center font-mono ${binduBandTextClass(bandOf(count, 'sav'))}`}>
                     {count != null ? count : 'n/a'}
@@ -233,6 +244,8 @@ export default function AshtakavargaView({ data: rawData }: { data: Ashtakavarga
               </tr>
             </tbody>
           </table>
+          </div>
+          </div>
         </div>
       </div>
     </div>

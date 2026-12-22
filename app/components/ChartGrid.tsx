@@ -7,7 +7,7 @@
 import { useState } from 'react'
 import NorthIndianChart from './NorthIndianChart'
 import SouthIndianChart from './SouthIndianChart'
-import type { ChartData } from './chartTypes'
+import { MARKER_TEXT, type ChartData } from './chartTypes'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 
@@ -54,9 +54,9 @@ export default function ChartGrid({
 
   return (
     <Card>
-      <CardContent className="p-5">
+      <CardContent className="p-2 sm:p-5">
         {/* Style Toggle */}
-        <div className="flex items-center gap-3 mb-5">
+        <div className="flex flex-wrap items-center gap-3 mb-5">
           <span className="text-sm text-muted-foreground">Chart Style:</span>
           <div className="inline-flex rounded-lg border border-border overflow-hidden">
             <Button
@@ -79,9 +79,9 @@ export default function ChartGrid({
             </Button>
           </div>
           <span className="text-xs text-muted-foreground">
-            <span className="text-amber-500">■</span> Arudha &nbsp;
-            <span className="text-fuchsia-500">■</span> Special Lagnas &nbsp;
-            <span className="text-gray-400">■</span> Upagrahas
+            <span className={MARKER_TEXT.arudha}>■</span> Arudha &nbsp;
+            <span className={MARKER_TEXT.specialLagna}>■</span> Special Lagnas &nbsp;
+            <span className={MARKER_TEXT.upagraha}>■</span> Upagrahas
           </span>
         </div>
         <div className="mb-4 text-[11px] text-muted-foreground">
@@ -106,9 +106,9 @@ export default function ChartGrid({
             }
 
             return style === 'north' ? (
-              <NorthIndianChart key={chart.shortName} chart={chartData} size={340} />
+              <NorthIndianChart key={chart.shortName} chart={chartData} size={380} />
             ) : (
-              <SouthIndianChart key={chart.shortName} chart={chartData} size={340} />
+              <SouthIndianChart key={chart.shortName} chart={chartData} size={380} />
             )
           })}
         </div>

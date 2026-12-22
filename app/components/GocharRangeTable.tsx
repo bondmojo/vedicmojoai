@@ -2,6 +2,8 @@
 'use client'
 
 import type { GocharRangeResult } from '@/lib/gocharRange'
+import { formatUtcInstant } from '@/lib/format-display'
+import { watchOverflow } from './watchOverflow'
 
 export interface GocharRangeTableProps {
   result: GocharRangeResult
@@ -40,15 +42,16 @@ export default function GocharRangeTable({ result, label }: GocharRangeTableProp
           Moon: {result.moonIncluded ? 'included' : 'not included'} · Every interval is UTC.
         </p>
         <p className="text-xs text-gray-500">
-          Resolved UTC range: <code className="text-gray-300">{result.rangeStart}</code> → <code className="text-gray-300">{result.rangeEnd}</code>
+          Resolved range: <time className="text-gray-300" dateTime={result.rangeStart}>{formatUtcInstant(result.rangeStart)}</time> → <time className="text-gray-300" dateTime={result.rangeEnd}>{formatUtcInstant(result.rangeEnd)}</time>
         </p>
       </div>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[48rem] text-sm">
+      <div className="scroll-cue">
+      <div ref={watchOverflow} className="overflow-x-auto">
+        <table className="gochar-cards w-full text-sm sm:min-w-[40rem]">
           <caption className="sr-only">Dated sidereal Gochar occupancy intervals in UTC</caption>
           <thead>
             <tr className="text-xs text-gray-400 border-b border-gray-700">
-              <th scope="col" className="px-3 py-2 text-left">Graha</th>
+              <th scope="col" className="sticky-cell px-3 py-2 text-left">Graha</th>
               <th scope="col" className="px-3 py-2 text-left">From (UTC)</th>
               <th scope="col" className="px-3 py-2 text-left">To (UTC)</th>
               <th scope="col" className="px-3 py-2 text-left">Sign</th>
@@ -61,20 +64,21 @@ export default function GocharRangeTable({ result, label }: GocharRangeTableProp
               {intervals.map((interval, index) => (
                 <tr key={`${interval.start}-${interval.end}`} className="hover:bg-gray-800/30">
                   {index === 0 && (
-                    <th scope="rowgroup" rowSpan={intervals.length} className="px-3 py-2 text-left align-top font-medium text-gray-100">
+                    <th scope="rowgroup" rowSpan={intervals.length} className="sticky-cell px-3 py-2 text-left align-top font-medium text-gray-100">
                       {planet}
                     </th>
                   )}
-                  <td className="px-3 py-2 whitespace-nowrap text-xs text-gray-300">{formatGocharUtc(interval.start)}</td>
-                  <td className="px-3 py-2 whitespace-nowrap text-xs text-gray-300">{formatGocharUtc(interval.end)}</td>
-                  <td className="px-3 py-2 text-gray-200">{interval.sign}</td>
-                  <td className="px-3 py-2 text-center">{interval.houseFromMoon}</td>
-                  <td className="px-3 py-2 text-center">{interval.houseFromLagna}</td>
+                  <td data-label="From" className="px-3 py-2 whitespace-nowrap text-xs text-gray-300">{formatGocharUtc(interval.start)}</td>
+                  <td data-label="To" className="px-3 py-2 whitespace-nowrap text-xs text-gray-300">{formatGocharUtc(interval.end)}</td>
+                  <td data-label="Sign" className="px-3 py-2 text-gray-200">{interval.sign}</td>
+                  <td data-label="H/Moon" className="px-3 py-2 text-center">{interval.houseFromMoon}</td>
+                  <td data-label="H/Lagna" className="px-3 py-2 text-center">{interval.houseFromLagna}</td>
                 </tr>
               ))}
             </tbody>
           ))}
         </table>
+      </div>
       </div>
     </section>
   )

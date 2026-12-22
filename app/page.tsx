@@ -57,6 +57,7 @@ import {
 } from '@/engine/compute/profiles'
 import { presetCanBeSaved, presetForCalculationSystem } from '@/lib/calculation-system'
 import { apiErrorMessage, readJson } from '@/lib/api-error'
+import { formatDayTime } from '@/lib/format-display'
 
 type Tab = 'summary' | 'grahas' | 'charts' | 'ashtakavarga' | 'yogas' | 'dasha' | 'charadasha' | 'transits' | 'pinda' | 'varshaphal'
 
@@ -212,8 +213,8 @@ function unsupportedReason(result: unknown, feature: string): string | undefined
 
 function saveTone(message: string): string {
   if (/^(save )?failed/i.test(message)) return 'text-red-600 dark:text-red-400'
-  if (/^already saved/i.test(message)) return 'text-amber-600 dark:text-amber-400'
-  return 'text-emerald-600 dark:text-emerald-400'
+  if (/^already saved/i.test(message)) return 'text-amber-700 dark:text-amber-400'
+  return 'text-emerald-700 dark:text-emerald-400'
 }
 
 /**
@@ -288,7 +289,7 @@ export default function ComputePage() {
   const [chartsOpen, setChartsOpen] = useState(false)
   const [preciseTime, setPreciseTime] = useState(false)
 
-  const activeProfile = loadedChartProfile ?? chosenProfile ?? accountProfile
+  const activeProfile = chosenProfile ?? loadedChartProfile ?? accountProfile
   const activePreset = resolveCalculationProfile(activeProfile)
   const activeLabels = describeCalculationSettings(activePreset.settings)
   // A preset that accepts only one sunrise mode has its own sunrise rule (SSS).
@@ -301,6 +302,15 @@ export default function ComputePage() {
   // The form has moved on from the chart on screen: saving would store something else.
   const resultStale = resultBirthData !== null
     && computesDifferently(resultBirthData, birthInputFromForm(form, activeProfile))
+  const formChanged = resultBirthData !== null && computesDifferently(
+    resultBirthData,
+    birthInputFromForm(form, resultBirthData.calculationProfile ?? DEFAULT_CALCULATION_PROFILE_ID),
+  )
+  // A saved chart keeps its own system. While the form shows it in another one,
+  // Save must not write to it; switching back restores the link.
+  const viewingOtherSystem = chosenProfile !== null && loadedChartProfile !== null
+    && chosenProfile !== loadedChartProfile
+  const linkedChartId = viewingOtherSystem ? null : loadedChartId
 
   const fetchCalculationSystem = useCallback(async () => {
     try {
@@ -443,22 +453,15 @@ export default function ComputePage() {
     }
   }
 
-  /**
-   * Changing the system on the form detaches from a loaded saved chart (saved
-   * charts keep their system) and recomputes the chart on screen in place.
-   */
+  /** Changing the system on the form recomputes the chart on screen in place. */
   async function handleSystemChange(profile: CalculationPresetId | null): Promise<void> {
-    if (loadedChartProfile !== null) {
-      setLoadedChartProfile(null)
-      setLoadedChartId(null)
-    }
     setChosenProfile(profile)
     if (result && validateBirthLocation({
       latitude: form.latitude,
       longitude: form.longitude,
       hasSelectedPlace: form.placeId !== null,
     }).ok) {
-      await computeChart(profile ?? accountProfile)
+      await computeChart(profile ?? loadedChartProfile ?? accountProfile)
     }
   }
 
@@ -483,7 +486,7 @@ export default function ComputePage() {
           latitude: parseFloat(form.latitude),
           longitude: parseFloat(form.longitude),
           sunriseMode: form.sunriseMode,
-          existingChartId: loadedChartId ?? undefined,
+          existingChartId: linkedChartId ?? undefined,
           ...(place ? { place } : {}),
         }),
       })
@@ -531,7 +534,7 @@ export default function ComputePage() {
           latitude: parseFloat(form.latitude),
           longitude: parseFloat(form.longitude),
           sunriseMode: form.sunriseMode,
-          existingChartId: loadedChartId ?? undefined,
+          existingChartId: linkedChartId ?? undefined,
           ...(place ? { place } : {}),
         }),
       })
@@ -555,6 +558,7 @@ export default function ComputePage() {
 
   async function handleLoadChart(chartId: string) {
     setLoadingChart(chartId)
+    setSaveMessage(null)
     try {
       const res = await fetch(`/api/unified-charts/${chartId}`)
       if (res.status === 401) { router.push(LOGIN_PATH); return }
@@ -598,6 +602,8 @@ export default function ComputePage() {
         : DEFAULT_CALCULATION_PROFILE_ID
       const loadedBirthData = birthInputFromForm(loadedForm, storedProfile)
       setLoadedChartProfile(storedProfile)
+      setChosenProfile(null)
+      setLoadedChartId(chartId)
       setForm(loadedForm)
       setSelectedPlace(restoredPlace)
       setManualCoordinatesOpen(restoredPlace === null)
@@ -620,15 +626,21 @@ export default function ComputePage() {
       showResult(computed, loadedBirthData)
       setVisitedTabs([])
       setActiveTab('summary')
-      setSaveMessage(null)
       setError(null)
-      setLoadedChartId(chartId)
     } catch (err) {
       setError('Failed to load chart')
     } finally {
       setLoadingChart(null)
     }
   }
+
+  const chartsButtonText = loadingCharts
+    ? 'Loading charts…'
+    : loadingChart
+      ? 'Loading…'
+      : savedCharts.length > 0
+        ? 'Load Saved Chart'
+        : 'No saved charts'
 
   return (
     <main className="min-h-screen bg-background text-foreground">
@@ -644,22 +656,15 @@ export default function ComputePage() {
                 <Button
                   variant="outline"
                   role="combobox"
+                  aria-label={chartsButtonText}
                   className="w-[260px] h-9 justify-between text-sm font-normal"
                   disabled={loadingCharts || !!loadingChart}
                 >
-                  <span className="truncate">
-                    {loadingCharts
-                      ? 'Loading charts…'
-                      : loadingChart
-                        ? 'Loading…'
-                        : savedCharts.length > 0
-                          ? 'Load Saved Chart'
-                          : 'No saved charts'}
-                  </span>
+                  <span className="truncate">{chartsButtonText}</span>
                   <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                 </Button>
               </PopoverTrigger>
-              <PopoverContent className="w-[260px] p-0">
+              <PopoverContent className="w-[min(22rem,calc(100vw-2rem))] p-0">
                 <Command>
                   <CommandInput placeholder="Search charts…" />
                   <CommandList>
@@ -675,7 +680,7 @@ export default function ComputePage() {
                           <span className="ml-auto pl-2 text-xs text-muted-foreground whitespace-nowrap">
                             {chart.source === 'paste'
                               ? 'pasted'
-                              : new Date(chart.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit' })}
+                              : formatDayTime(chart.createdAt)}
                           </span>
                         </CommandItem>
                       ))}
@@ -690,7 +695,11 @@ export default function ComputePage() {
         {/* Input Form */}
         <Card className="mb-8">
           <CardContent className="p-6">
+            {loadingChart && (
+              <p role="status" className="mb-3 text-sm text-muted-foreground">Loading saved chart…</p>
+            )}
             <form onSubmit={handleSubmit}>
+              <fieldset disabled={loadingChart !== null} className="contents">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                   <label htmlFor="birth-name" className="block text-sm font-medium text-foreground mb-1">Name (optional)</label>
@@ -707,8 +716,14 @@ export default function ComputePage() {
                     step={preciseTime || form.time.includes('.') ? '0.000001' : '1'} />
                   <label className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
                     <input type="checkbox" checked={preciseTime || form.time.includes('.')}
-                      onChange={(e) => setPreciseTime(e.target.checked)} />
+                      onChange={(e) => {
+                        setPreciseTime(e.target.checked)
+                        if (!e.target.checked && form.time.includes('.')) {
+                          setForm({ ...form, time: form.time.replace(/\.\d+$/, '') })
+                        }
+                      }} />
                     Enter fractions of a second
+                    {form.time.includes('.') && ' (unticking drops the fraction)'}
                   </label>
                 </div>
                 <div>
@@ -738,7 +753,13 @@ export default function ComputePage() {
                   <PlacePicker
                     value={selectedPlace}
                     onSelect={handlePlaceSelect}
-                    onManualEntry={() => setManualCoordinatesOpen(true)}
+                    onManualEntry={() => {
+                      setManualCoordinatesOpen(true)
+                      // After the picker has handed focus back to its button.
+                      setTimeout(() => {
+                        if (typeof document !== 'undefined') document.getElementById('birth-latitude')?.focus()
+                      }, 150)
+                    }}
                     disabled={loading}
                   />
                 </div>
@@ -774,14 +795,14 @@ export default function ComputePage() {
                     */}
                     <div className="mt-2 space-y-2">
                       <div>
-                        <label htmlFor="birth-latitude" className="block text-sm font-medium text-foreground mb-1">Latitude * <span className="text-muted-foreground/70">(±90, 7 decimals)</span></label>
+                        <label htmlFor="birth-latitude" className="block text-sm font-medium text-foreground mb-1">Latitude * <span className="text-muted-foreground">(±90, 7 decimals)</span></label>
                         <Input id="birth-latitude" type="number" step="0.0000001" value={form.latitude}
                           onChange={(e) => handleManualCoordinateChange('latitude', e.target.value)}
                           onInvalid={() => setManualCoordinatesOpen(true)} placeholder="28.6139000"
                           className="font-mono" />
                       </div>
                       <div>
-                        <label htmlFor="birth-longitude" className="block text-sm font-medium text-foreground mb-1">Longitude * <span className="text-muted-foreground/70">(±180, 7 decimals)</span></label>
+                        <label htmlFor="birth-longitude" className="block text-sm font-medium text-foreground mb-1">Longitude * <span className="text-muted-foreground">(±180, 7 decimals)</span></label>
                         <Input id="birth-longitude" type="number" step="0.0000001" value={form.longitude}
                           onChange={(e) => handleManualCoordinateChange('longitude', e.target.value)}
                           onInvalid={() => setManualCoordinatesOpen(true)} placeholder="77.2090000"
@@ -793,7 +814,7 @@ export default function ComputePage() {
                 <div>
                   <label htmlFor="birth-sunrise" className="block text-sm font-medium text-foreground mb-1">
                     Sunrise Convention
-                    <span className="ml-1 text-muted-foreground/70 font-normal">for BL · HL · GL · VL · PL</span>
+                    <span className="ml-1 text-muted-foreground font-normal">for BL · HL · GL · VL · PL</span>
                   </label>
                   {sunriseModeLocked ? (
                     <p className="text-sm text-muted-foreground rounded-md border border-border px-3 py-2">
@@ -808,13 +829,13 @@ export default function ComputePage() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="precise">Precise — real astronomical sunrise</SelectItem>
-                      <SelectItem value="jhora">JHora compatible — fixed 6:00 AM local</SelectItem>
+                      <SelectItem value="precise">Precise (astronomical)</SelectItem>
+                      <SelectItem value="jhora">JHora — fixed 6:00 AM</SelectItem>
                     </SelectContent>
                   </Select>
                   )}
                   {!sunriseModeLocked && form.sunriseMode === 'jhora' && (
-                    <p className="mt-1 text-xs text-amber-600 dark:text-amber-500">
+                    <p className="mt-1 text-xs text-amber-700 dark:text-amber-500">
                       JHora mode uses a fixed 6 AM sunrise. Matches Jagannatha Hora output but is less accurate.
                     </p>
                   )}
@@ -826,7 +847,7 @@ export default function ComputePage() {
               <div className="mt-4 rounded-md border border-border px-3 py-3 space-y-2">
                 {systemOptions && systemOptions.planetaryModels.length > 1 ? (
                   <div className="flex flex-wrap items-end gap-3">
-                    <div className="min-w-[14rem]">
+                    <div className="w-full sm:w-auto sm:min-w-[20rem]">
                       <label htmlFor="calc-model" className="block text-sm font-medium text-foreground mb-1">Calculation system</label>
                       <Select
                         value={activePreset.settings.planetaryModel}
@@ -837,7 +858,7 @@ export default function ComputePage() {
                           if (preset) handleSystemChange(preset)
                         }}
                       >
-                        <SelectTrigger id="calc-model"><SelectValue /></SelectTrigger>
+                        <SelectTrigger id="calc-model" className="h-auto min-h-10 whitespace-normal text-left [&>span]:line-clamp-2"><SelectValue /></SelectTrigger>
                         <SelectContent>
                           {systemOptions.planetaryModels.map((option) => (
                             <SelectItem key={option.id} value={option.id}>{option.label}</SelectItem>
@@ -845,7 +866,7 @@ export default function ComputePage() {
                         </SelectContent>
                       </Select>
                     </div>
-                    <div className="min-w-[14rem]">
+                    <div className="w-full sm:w-auto sm:min-w-[20rem]">
                       <label htmlFor="calc-ayanamsa" className="block text-sm font-medium text-foreground mb-1">Ayanamsa</label>
                       <Select
                         value={activePreset.settings.ayanamsa.id}
@@ -875,8 +896,15 @@ export default function ComputePage() {
                   </p>
                 )}
                 <p className="text-xs text-muted-foreground" role="status">
-                  {loadedChartProfile !== null ? (
-                    'From the loaded saved chart. Saved charts keep their system; changing it here starts a separate chart.'
+                  {viewingOtherSystem ? (
+                    <>
+                      The saved chart is left as it is while you view it in another system.{' '}
+                      <button type="button" onClick={() => handleSystemChange(null)} className="underline hover:text-foreground">
+                        Back to the saved chart&apos;s system
+                      </button>
+                    </>
+                  ) : loadedChartProfile !== null ? (
+                    'From the loaded saved chart. Saved charts keep their system.'
                   ) : chosenProfile !== null && chosenProfile !== accountProfile ? (
                     <>
                       Changed for this chart only.{' '}
@@ -889,7 +917,7 @@ export default function ComputePage() {
                   ) : accountStatus === 'error' ? (
                     'Your default calculation system could not be read, so the app default is selected.'
                   ) : (
-                    'Your default.'
+                    storedChoiceInvalid ? '' : 'Your default.'
                   )}
                   {' '}
                   <a href="/account" className="underline hover:text-foreground">Change default in Account</a>
@@ -935,7 +963,9 @@ export default function ComputePage() {
                 {result && (!resultCanBeSaved || resultStale) && (
                   <span id="save-blocked-reason" role="status" className="text-sm text-amber-700 dark:text-amber-400">
                     {resultStale
-                      ? 'The form has changed since this chart was computed. Compute again to update it.'
+                      ? formChanged
+                        ? 'The form has changed since this chart was computed. Compute again to update it.'
+                        : 'The calculation system has changed since this chart was computed. Compute again to update it.'
                       : <>View only: {resultPreset.label} charts can&apos;t be saved or analysed yet.</>}
                   </span>
                 )}
@@ -953,7 +983,7 @@ export default function ComputePage() {
 
                 {/* Editing indicator — Save Chart updates this chart in place;
                     click "Save as new" to detach and create a separate chart instead. */}
-                {loadedChartId && (
+                {linkedChartId && (!result || resultCanBeSaved) && (
                   <span className="text-sm text-muted-foreground">
                     Editing a saved chart — Save Chart will update it.{' '}
                     <button
@@ -980,13 +1010,13 @@ export default function ComputePage() {
                     {' '}| Ayanamsa ({describeCalculationSettings(resultPreset.settings).ayanamsa}): {result.chart.ayanamsa.toFixed(4)}°
                     {Object.keys(resultPreset.sunriseByMode).length > 1 && (
                       <>
-                        {' '}| Sunrise: <span className={result.chart.sunriseMode === 'jhora' ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}>
+                        {' '}| Sunrise: <span className={result.chart.sunriseMode === 'jhora' ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}>
                           {result.chart.sunriseMode === 'jhora' ? 'JHora 6AM' : 'Precise'}
                         </span>
                       </>
                     )}
                     {result.chart.transits?.sadeSati?.active && (
-                      <span className="ml-3 text-amber-600 dark:text-amber-400 font-medium">⚠ Sade Sati Active</span>
+                      <span className="ml-3 text-amber-700 dark:text-amber-400 font-medium">⚠ Sade Sati Active</span>
                     )}
                   </span>
                 )}
@@ -1002,13 +1032,14 @@ export default function ComputePage() {
                   )}
                 </div>
               )}
+              </fieldset>
             </form>
           </CardContent>
         </Card>
 
         {/* Results */}
         {result && (
-          <div>
+          <div aria-busy={loadingChart !== null} className={loadingChart ? 'pointer-events-none opacity-50' : undefined}>
             {/* Tab Navigation */}
             <nav aria-label="Chart sections" className="flex flex-wrap gap-0.5 mb-6 border-b border-border">
               {TABS.map((tab) => (
@@ -1179,7 +1210,14 @@ export default function ComputePage() {
             sunriseMode: resultBirthData.sunriseMode ?? 'precise',
             ...(resultStale ? { placeId: null, placeLabel: '' } : {}),
           } : form}
-          calculation={{ system: resultLabels.system, ayanamsa: resultLabels.ayanamsa }}
+          calculation={{
+            system: resultLabels.system,
+            ayanamsa: resultLabels.ayanamsa,
+            // A system with one sunrise mode has its own rule, whatever the form says.
+            ...(Object.keys(resultPreset.sunriseByMode).length < 2
+              ? { sunriseRule: `${resultLabels.system} sunrise rule` }
+              : {}),
+          }}
           charaDashaUnavailable={isUnsupported(result, 'chara_dasha')}
           onClose={() => setShowCopyPanel(false)}
         />

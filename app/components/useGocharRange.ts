@@ -8,6 +8,7 @@
 'use client'
 
 import { useCallback, useRef, useState } from 'react'
+import { redirectIfSignedOut, UNREACHABLE_MESSAGE } from '@/lib/session-redirect'
 import type { BirthInput } from '@/engine/compute/types'
 import type { GocharApiResponse } from '@/lib/gocharRange'
 
@@ -147,6 +148,7 @@ export function useGocharRange(source: GocharRequestSource): UseGocharRangeResul
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       })
+      if (redirectIfSignedOut(response)) return
       const payload: unknown = await response.json().catch(() => undefined)
 
       if (requestId !== requestSequence.current) return
@@ -163,7 +165,10 @@ export function useGocharRange(source: GocharRequestSource): UseGocharRangeResul
       if (requestId !== requestSequence.current) return
       setErrorState({
         sourceKey: requestSourceKey,
-        value: caught instanceof Error && caught.message ? caught.message : 'Gochar range request failed.',
+        // `fetch` rejects with a TypeError when the server cannot be reached.
+        value: caught instanceof TypeError
+          ? UNREACHABLE_MESSAGE
+          : caught instanceof Error && caught.message ? caught.message : 'Gochar range request failed.',
       })
     } finally {
       if (requestId === requestSequence.current) {
