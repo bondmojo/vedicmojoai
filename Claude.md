@@ -560,9 +560,11 @@ for the MCP OAuth authorization server (`app/oauth/authorize`, `app/api/oauth/*`
 to function — a stable, externally-facing URL, distinct from the internal-only
 `VEDICMOJO_INTERNAL_BASE_URL`; without it, that path 404s but the manual
 `MCP_TOKEN`/`McpApiToken` flow is unaffected. Node version is pinned via
-`.nvmrc`/`package.json` `engines.node` (20.x) — `swisseph-v2` compiles a native
-addon on install, so an unpinned Node version risks an ABI mismatch on a cached
-`node_modules`.
+`.nvmrc`/`package.json` `engines.node` (24.x; Vercel stopped building with the
+discontinued Node 20 in October 2026) — `swisseph-v2` compiles a native addon on
+install, so an unpinned Node version risks an ABI mismatch on a cached
+`node_modules`. After changing Node versions, reinstall (`npm ci`) so the addon
+is rebuilt.
 
 **Vercel & Supabase deployment** (`.kiro/specs/vercel-supabase-deployment/`): a
 third deployment target alongside local dev and GCP Cloud Run (see

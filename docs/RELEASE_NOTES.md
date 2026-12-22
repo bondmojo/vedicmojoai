@@ -9,6 +9,12 @@ Newest release first. Each entry covers one merge to `main`.
 
 ## Unreleased
 
+- **Node.js 24.** The pinned Node version moves from 20.x to 24.x
+  (`package.json` `engines.node`, `.nvmrc`, `Dockerfile`). Vercel discontinued
+  Node 20 builds in October 2026, so every deploy failed until this change.
+  Locally, switch to Node 24 and run `npm ci` so the `swisseph-v2` native addon
+  is rebuilt; rebuild the Docker image (`docker-compose build`).
+
 - **Sri Surya Siddhanta is off by default.** It needs
   `ENABLE_SSS_CALCULATION=true` on the deployment; without it, `/account` hides
   SSS and the compute, Varshaphal and Gochar routes answer 400 for it. Set it

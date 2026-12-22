@@ -39,7 +39,7 @@ services:
 
 ## Dockerfile
 
-- Base: `node:20-alpine`
+- Base: `node:24-alpine`
 - Installs deps for **both** the root app (`package.json`) and the MCP server
   (`mcp/package.json`) as separate cached layers — `npm ci` runs in each
 - `prisma generate` at image build time

@@ -45,7 +45,7 @@ services:
 
 ## Dockerfile
 
-- Base: `node:20-alpine`
+- Base: `node:24-alpine`
 - Installs deps for **both** the root app (`package.json`) and the MCP server
   (`mcp/package.json`) as separate cached layers — `npm ci` runs in each
 - `prisma generate` at image build time
@@ -137,8 +137,9 @@ deployment" section for the full incident writeup.
   direct database URL. Run `prisma migrate deploy` with the latter available.
 - Set `COOKIE_SECURE=true` explicitly. It is not inferred from `VERCEL`, even
   though the hosted application is served over HTTPS.
-- Vercel needs Node 20 (pinned by `.nvmrc` and `package.json`) because
-  `swisseph-v2` contains a native addon. `next.config.mjs` must retain the
+- Vercel needs Node 24 (pinned by `.nvmrc` and `package.json`) because
+  `swisseph-v2` contains a native addon. Vercel no longer builds with Node 20
+  (discontinued, October 2026); every deploy failed until the pin moved. `next.config.mjs` must retain the
   output-file-tracing inclusions for `swisseph-v2` and `prompts/`.
 - The `build` script runs `prisma generate && next build`, forcing Prisma to
   regenerate its Vercel-compatible client and `rhel-openssl-3.0.x` engine even

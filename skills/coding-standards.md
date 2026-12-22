@@ -5,7 +5,7 @@
 - TypeScript (strict mode) — single language for the entire project
 - Next.js 14 with App Router
 - React Server Components by default; `'use client'` only when needed (forms, SSE, interactivity)
-- Node.js 20+
+- Node.js 24 (pinned by `.nvmrc` and `package.json` `engines.node`)
 
 ## Style
 
