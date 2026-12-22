@@ -9,6 +9,11 @@ Newest release first. Each entry covers one merge to `main`.
 
 ## Unreleased
 
+- **Sri Surya Siddhanta is off by default.** It needs
+  `ENABLE_SSS_CALCULATION=true` on the deployment; without it, `/account` hides
+  SSS and the compute, Varshaphal and Gochar routes answer 400 for it. Set it
+  locally to keep using SSS. Production stays off until the fixture audit and
+  the JHora licence decision.
 - **Sri Surya Siddhanta (generalized Makaranda) calculation — API only.**
   `POST /api/compute` with `calculationProfile: 'surya_siddhanta_makaranda_v1'`
   now returns a standalone, pure-TypeScript SSS natal chart (JHora 8.0 rules,

@@ -764,6 +764,12 @@ Net-new — the repo had zero auth infrastructure before this. **Auth.js
   - A system whose charts cannot be saved yet (SSS until spec Task 6) is
     view-only: Save Chart and Run AI Analysis are disabled with a note.
   - Validation is shared through `lib/calculation-system.ts`.
+  - Deployment opt-in (`lib/calculation-availability.ts`): planetary models
+    that need one (SSS: `ENABLE_SSS_CALCULATION`, default off, independent of
+    `NODE_ENV`) are left out of the options, a stored choice of one reads back
+    as the default with `storedValueInvalid`, and `PUT`, `POST /api/compute`,
+    `/api/compute/varshaphal` and `/api/gochar` answer 400 naming the
+    `planetaryModel` axis.
 - `lib/rateLimit.ts` — minimal in-memory sliding-window limiter applied to
   the auth routes; explicitly does not survive a restart or work across
   multiple instances (fine at this app's single-instance scale, flagged

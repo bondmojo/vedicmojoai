@@ -158,6 +158,17 @@ Chart and Run AI Analysis are disabled with a note. A loaded saved chart is
 always recomputed in its own system. A per-chart selector on the form is still
 Task 8.
 
+**Deployment opt-in.** SSS is off unless the deployment sets
+`ENABLE_SSS_CALCULATION=true` (or `1`); it is not tied to `NODE_ENV`, because
+the local Docker app runs with `NODE_ENV=production`. With it off
+(`lib/calculation-availability.ts`): `/account` leaves SSS out of its options, a
+stored SSS default reads back as Drik with `storedValueInvalid`, and
+`POST /api/compute`, `/api/compute/varshaphal`, `/api/gochar` and the
+account `PUT` answer 400 naming the `planetaryModel` axis (the MCP tools call
+those routes, so they get the same 400). The engine itself is not gated.
+Turning it on in production waits for the fixtures' human audit and the JHora
+licence decision (spec Task 9.4).
+
 Drik/Lahiri is unchanged and the default. Full detail, results and gaps:
 `docs/computation_sss_makaranda.md`.
 

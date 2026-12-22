@@ -10,6 +10,11 @@ output is unchanged and remains the default.
 Formula source: `docs/reference/surya-siddhanta-makaranda/jhora-8.0-sss-formula-memo-2026-11-22.md`
 (JHora 8.0, traced). Fixtures: `docs/reference/surya-siddhanta-makaranda/fixtures.md`.
 
+**Deployment opt-in:** SSS is reachable only where `ENABLE_SSS_CALCULATION=true`
+(default off; `lib/calculation-availability.ts`). With it off, `/account` hides
+SSS and the compute, Varshaphal and Gochar routes (and the MCP tools that call
+them) answer 400 naming the `planetaryModel` axis. The engine is not gated.
+
 ## Settings, presets and bound models
 
 A calculation is a settings record of independent axes

@@ -6,7 +6,7 @@
  */
 
 import { NextRequest } from 'next/server'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/auth', () => ({ resolveRequestUser: vi.fn() }))
 vi.mock('@/lib/db', () => ({
@@ -25,6 +25,7 @@ import * as varshaphalEngine from '@/engine/compute/varshaphal'
 import * as chartSettings from '@/lib/chart-settings'
 import * as profiles from '@/engine/compute/profiles'
 import { assertFeatureSupported } from '@/engine/compute/astronomy'
+import { isPlanetaryModelEnabled } from '@/lib/calculation-availability'
 import { POST as computePost } from '@/app/api/compute/route'
 import { POST as varshaphalPost } from '@/app/api/compute/varshaphal/route'
 import { POST as gocharPost } from '@/app/api/gochar/route'
@@ -71,6 +72,68 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(resolveRequestUser).mockResolvedValue('user-1')
   vi.mocked(prisma.unifiedChart.findUnique).mockResolvedValue(SAVED_SSS_CHART as never)
+  // These tests exercise the guards behind the deployment opt-in; the
+  // flag-off behaviour has its own block below.
+  vi.stubEnv('ENABLE_SSS_CALCULATION', 'true')
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
+
+describe('SSS is off unless the deployment opts in (ENABLE_SSS_CALCULATION)', () => {
+  beforeEach(() => {
+    vi.stubEnv('ENABLE_SSS_CALCULATION', '')
+  })
+
+  it('POST /api/compute rejects SSS with a 400 naming the planetary-model axis', async () => {
+    const response = await computePost(request('http://localhost/api/compute', { ...MOJO_BIRTH, calculationProfile: SSS }))
+    expect(response.status).toBe(400)
+    expect(await response.json()).toMatchObject({
+      code: 'CALCULATION_SETTINGS_UNSUPPORTED',
+      axis: 'planetaryModel',
+      calculationProfile: SSS,
+    })
+  })
+
+  it('POST /api/compute/varshaphal rejects SSS with 400 before the 422 capability guard', async () => {
+    const response = await varshaphalPost(request('http://localhost/api/compute/varshaphal', {
+      ...MOJO_BIRTH,
+      calculationProfile: SSS,
+      varshaYear: 2026,
+    }))
+    expect(response.status).toBe(400)
+    expect(await response.json()).toMatchObject({ code: 'CALCULATION_SETTINGS_UNSUPPORTED', axis: 'planetaryModel' })
+  })
+
+  it('POST /api/gochar rejects unsaved SSS birth data with 400', async () => {
+    const response = await gocharPost(request('http://localhost/api/gochar', {
+      dateFrom: '2024-01-01',
+      dateTo: '2024-01-10',
+      birthData: { ...MOJO_BIRTH, calculationProfile: SSS },
+    }))
+    expect(response.status).toBe(400)
+    expect(await response.json()).toMatchObject({ code: 'CALCULATION_SETTINGS_UNSUPPORTED', axis: 'planetaryModel' })
+  })
+
+  it('leaves Drik untouched: same response shape, no unsupported entries', async () => {
+    const response = await computePost(request('http://localhost/api/compute', { ...MOJO_BIRTH }))
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body.chart.calculationProfile).toBe('drik_lahiri_v1')
+    expect(body.dashaTree.mahadashas).toHaveLength(9)
+    expect('unsupportedFeatures' in body).toBe(false)
+  })
+
+  it('accepts only an explicit true or 1', async () => {
+    for (const value of ['true', 'TRUE', '1', ' true ']) {
+      expect(isPlanetaryModelEnabled('sss_makaranda', { ENABLE_SSS_CALCULATION: value })).toBe(true)
+    }
+    for (const value of [undefined, '', 'false', '0', 'yes', 'production']) {
+      expect(isPlanetaryModelEnabled('sss_makaranda', { ENABLE_SSS_CALCULATION: value })).toBe(false)
+    }
+    expect(isPlanetaryModelEnabled('drik', {})).toBe(true)
+  })
 })
 
 describe('HTTP routes fail closed for SSS settings', () => {

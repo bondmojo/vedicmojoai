@@ -7,6 +7,11 @@
  *     { planetaryModel, ayanamsa } (axis IDs). Only supported combinations
  *     are accepted (requirements 1.8); anything else is a 400 naming the axis.
  *
+ * Systems not enabled on this deployment (lib/calculation-availability.ts,
+ * e.g. SSS without ENABLE_SSS_CALCULATION) are left out of the options, a
+ * stored choice of one reads back as the default with `storedValueInvalid`,
+ * and saving one is a 400 naming the planetary-model axis.
+ *
  * Saved charts keep their own settings; this only changes what the chart form
  * uses for new computations. Ownership: a user only ever reads or writes their
  * own row (resolveRequestUser).
@@ -17,15 +22,13 @@ import { z } from 'zod'
 import { resolveRequestUser } from '@/lib/auth'
 import { prisma } from '@/lib/db'
 import {
-  AYANAMSA_OPTIONS,
-  CALCULATION_SYSTEM_COMBINATIONS,
   DEFAULT_CALCULATION_SYSTEM,
   PLANETARY_MODEL_OPTIONS,
   calculationSystemView,
   parseCalculationSystemChoice,
-  supportedAyanamsasFor,
   type CalculationSystemChoice,
 } from '@/lib/calculation-system'
+import { enabledCalculationSystemOptions, isPlanetaryModelEnabled } from '@/lib/calculation-availability'
 
 const UNAUTHORIZED = { error: 'Unauthorized', message: 'Sign in required.' }
 
@@ -35,14 +38,13 @@ const PutSchema = z.object({
 })
 
 function options() {
-  return {
-    planetaryModels: PLANETARY_MODEL_OPTIONS.map((option) => ({
-      ...option,
-      supportedAyanamsas: supportedAyanamsasFor(option.id),
-    })),
-    ayanamsas: AYANAMSA_OPTIONS,
-    combinations: CALCULATION_SYSTEM_COMBINATIONS,
-  }
+  return enabledCalculationSystemOptions()
+}
+
+/** A supported choice whose planetary model this deployment offers. */
+function parseEnabledChoice(value: unknown): CalculationSystemChoice | null {
+  const choice = parseCalculationSystemChoice(value)
+  return choice && isPlanetaryModelEnabled(choice.planetaryModel) ? choice : null
 }
 
 export async function GET(request: NextRequest) {
@@ -56,9 +58,10 @@ export async function GET(request: NextRequest) {
   if (!user) return NextResponse.json(UNAUTHORIZED, { status: 401 })
 
   const stored = user.defaultCalculationSystem
-  const parsed = stored === null ? null : parseCalculationSystemChoice(stored)
-  // An unreadable stored value (for example a combination that was withdrawn)
-  // falls back to the default, and says so rather than hiding it.
+  const parsed = stored === null ? null : parseEnabledChoice(stored)
+  // An unreadable stored value (for example a combination that was withdrawn,
+  // or a system not enabled on this deployment) falls back to the default, and
+  // says so rather than hiding it.
   const choice = parsed ?? DEFAULT_CALCULATION_SYSTEM
   return NextResponse.json({
     ...calculationSystemView(choice),
@@ -85,6 +88,16 @@ export async function PUT(request: NextRequest) {
     ayanamsa: { id: body.data.ayanamsa, adjustmentArcseconds: 0 },
   }
   const choice: CalculationSystemChoice | null = parseCalculationSystemChoice(candidate)
+  if (choice && !isPlanetaryModelEnabled(choice.planetaryModel)) {
+    return NextResponse.json(
+      {
+        error: `Planetary model "${choice.planetaryModel}" is not enabled on this deployment.`,
+        code: 'CALCULATION_SETTINGS_UNSUPPORTED',
+        axis: 'planetaryModel',
+      },
+      { status: 400 },
+    )
+  }
   if (!choice) {
     const knownModel = PLANETARY_MODEL_OPTIONS.some((option) => option.id === body.data.planetaryModel)
     return NextResponse.json(

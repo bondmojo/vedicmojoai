@@ -16,6 +16,7 @@ import { resolveRequestUser } from '@/lib/auth'
 import { assertFeatureSupported } from '@/engine/compute/astronomy'
 import { resolveCalculationSettings } from '@/engine/compute/profiles'
 import { calculationErrorResponse } from '@/lib/calculation-errors'
+import { assertCalculationSettingsEnabled } from '@/lib/calculation-availability'
 import { normalizeBirthTime } from '@/engine/compute/time'
 
 const VarshaphalInputSchema = z.object({
@@ -60,6 +61,7 @@ export async function POST(request: NextRequest) {
       calculationProfile: input.calculationProfile,
       sunriseMode: input.sunriseMode,
     })
+    assertCalculationSettingsEnabled(settings)
     assertFeatureSupported(settings, 'varshaphal')
 
     const [birthYear] = input.date.split('-').map(Number)

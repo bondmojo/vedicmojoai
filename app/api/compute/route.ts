@@ -18,6 +18,8 @@ import {
 import { calendarSeedForBirthInput, computeVimshottariForSettings } from '@/engine/compute/vimshottariCalendar'
 import { resolveRequestUser } from '@/lib/auth'
 import { calculationErrorResponse, computeOrUnsupported } from '@/lib/calculation-errors'
+import { assertCalculationSettingsEnabled } from '@/lib/calculation-availability'
+import { resolveCalculationSettings } from '@/engine/compute/profiles'
 import { birthInputToUtcDate, normalizeBirthTime } from '@/engine/compute/time'
 
 // ─── Input Validation ───────────────────────────────────────────────
@@ -81,6 +83,15 @@ export async function POST(request: NextRequest) {
     const input = parsed.data
 
     const time = normalizeBirthTime(input.time)
+
+    // A calculation system this deployment has not enabled is a 400 naming
+    // the planetary-model axis (lib/calculation-availability.ts).
+    assertCalculationSettingsEnabled(
+      resolveCalculationSettings({
+        calculationProfile: input.calculationProfile,
+        sunriseMode: input.sunriseMode ?? 'precise',
+      }).settings
+    )
 
     // Compute the full chart
     const chart = computeFullChart({

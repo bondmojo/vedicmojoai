@@ -5,7 +5,7 @@
  * Mocks: @/lib/auth (resolveRequestUser), @/lib/db.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { NextRequest } from 'next/server'
 
 vi.mock('@/lib/auth', () => ({
@@ -78,7 +78,11 @@ describe('lib/calculation-system', () => {
 })
 
 describe('GET /api/account/calculation-system', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.stubEnv('ENABLE_SSS_CALCULATION', 'true')
+  })
+  afterEach(() => vi.unstubAllEnvs())
 
   it('returns 401 without a signed-in user', async () => {
     vi.mocked(resolveRequestUser).mockResolvedValue(null)
@@ -126,7 +130,11 @@ describe('GET /api/account/calculation-system', () => {
 })
 
 describe('PUT /api/account/calculation-system', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.stubEnv('ENABLE_SSS_CALCULATION', 'true')
+  })
+  afterEach(() => vi.unstubAllEnvs())
 
   it('returns 401 without a signed-in user', async () => {
     vi.mocked(resolveRequestUser).mockResolvedValue(null)
@@ -170,5 +178,46 @@ describe('PUT /api/account/calculation-system', () => {
     const res = await PUT(request('PUT', { planetaryModel: 1 }))
     expect(res.status).toBe(400)
     expect(prisma.user.update).not.toHaveBeenCalled()
+  })
+})
+
+describe('/api/account/calculation-system with SSS not enabled on the deployment', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.stubEnv('ENABLE_SSS_CALCULATION', '')
+    vi.mocked(resolveRequestUser).mockResolvedValue(USER_ID)
+  })
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('GET leaves SSS out of the options and combinations', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ defaultCalculationSystem: null } as never)
+    const body = await (await GET(request('GET'))).json()
+    expect(body.options.planetaryModels).toEqual([
+      { id: 'drik', label: 'Drik (Swiss Ephemeris)', supportedAyanamsas: ['lahiri'] },
+    ])
+    expect(body.options.ayanamsas.map((option: { id: string }) => option.id)).toEqual(['lahiri'])
+    expect(body.options.combinations).toEqual([{ planetaryModel: 'drik', ayanamsa: 'lahiri', canSaveCharts: true }])
+  })
+
+  it('GET reads a stored SSS choice back as the Drik default, flagged', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ defaultCalculationSystem: SSS_CHOICE } as never)
+    const body = await (await GET(request('GET'))).json()
+    expect(body.preset).toBe(DRIK_LAHIRI_V1.id)
+    expect(body.storedValueInvalid).toBe(true)
+    expect(body.isDefault).toBe(false)
+  })
+
+  it('PUT rejects SSS with 400 naming the planetary-model axis and saves nothing', async () => {
+    const res = await PUT(request('PUT', { planetaryModel: 'sss_makaranda', ayanamsa: 'sss' }))
+    expect(res.status).toBe(400)
+    expect(await res.json()).toMatchObject({ code: 'CALCULATION_SETTINGS_UNSUPPORTED', axis: 'planetaryModel' })
+    expect(prisma.user.update).not.toHaveBeenCalled()
+  })
+
+  it('PUT still saves Drik', async () => {
+    vi.mocked(prisma.user.update).mockResolvedValue({} as never)
+    const res = await PUT(request('PUT', { planetaryModel: 'drik', ayanamsa: 'lahiri' }))
+    expect(res.status).toBe(200)
+    expect((await res.json()).preset).toBe(DRIK_LAHIRI_V1.id)
   })
 })

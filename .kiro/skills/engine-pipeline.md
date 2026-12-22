@@ -55,6 +55,11 @@ inclusion: auto
   `LongitudeSample.retrograde`, never from the speed sign.
 - **Never branch on a preset ID** (`tests/no-preset-id-branches.test.ts`).
   Branch on settings axes or `ModelCapabilities`.
+- A planetary model that needs a deployment opt-in (SSS:
+  `ENABLE_SSS_CALCULATION`, default off) is gated at the HTTP entry points with
+  `assertCalculationSettingsEnabled()` / `enabledCalculationSystemOptions()`
+  (`lib/calculation-availability.ts`), keyed on the `planetaryModel` axis.
+  Never gate the engine or key it off `NODE_ENV`.
 - Guard every computation a model may not support with
   `assertFeatureSupported(settings, feature)` before computing; map errors with
   `lib/calculation-errors.ts`. Saved charts: `resolveStoredChartSettings()`.

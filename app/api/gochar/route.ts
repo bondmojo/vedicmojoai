@@ -16,12 +16,14 @@ import { assertFeatureSupported, bindAstronomyForBirthInput, type BoundAstronomy
 import {
   CalculationFeatureUnsupportedError,
   CalculationProfileUnavailableError,
+  CalculationSettingsValidationError,
   DRIK_LAHIRI_V1,
   describeCalculationSettings,
   type CalculationSettings,
 } from '@/engine/compute/profiles'
 import { calculationErrorResponse } from '@/lib/calculation-errors'
 import { resolveStoredChartSettings } from '@/lib/chart-settings'
+import { assertCalculationSettingsEnabled } from '@/lib/calculation-availability'
 import { prisma } from '@/lib/db'
 import { GocharValidationError } from '@/lib/errors'
 import { resolveRequestUser } from '@/lib/auth'
@@ -159,6 +161,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       const bound = bindAstronomyForBirthInput(birthData)
       settings = bound.resolved.settings
       astronomy = bound.astronomy
+      // A system this deployment has not enabled is a 400 naming the axis.
+      assertCalculationSettingsEnabled(settings)
       // Fail closed for a model without a date-ranged Gochar (requirements 1.10).
       assertFeatureSupported(settings, 'gochar_range')
       // Drik keeps the legacy single-argument call (its public test/mocking
@@ -169,7 +173,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       natalMoonSignNumber = context.natalMoonSignNumber
       natalLagnaSignNumber = context.natalLagnaSignNumber
     } catch (error) {
-      if (error instanceof CalculationFeatureUnsupportedError || error instanceof CalculationProfileUnavailableError) {
+      if (
+        error instanceof CalculationFeatureUnsupportedError ||
+        error instanceof CalculationProfileUnavailableError ||
+        error instanceof CalculationSettingsValidationError
+      ) {
         return calculationErrorResponse(error)!
       }
       return validationResponse('birthData could not be used to derive natal Gochar context.', 'birthData')
