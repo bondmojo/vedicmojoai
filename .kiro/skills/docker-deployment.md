@@ -134,16 +134,20 @@ deployment" section for the full incident writeup.
   deployment dependency.
 - Set `DATABASE_URL` to Supabase's transaction pooler URL with
   `pgbouncer=true&connection_limit=1`, and set `DIRECT_URL` to the unpooled
-  direct database URL. Run `prisma migrate deploy` with the latter available.
+  direct database URL, which `prisma migrate deploy` uses.
 - Set `COOKIE_SECURE=true` explicitly. It is not inferred from `VERCEL`, even
   though the hosted application is served over HTTPS.
 - Vercel needs Node 24 (pinned by `.nvmrc` and `package.json`) because
   `swisseph-v2` contains a native addon. Vercel no longer builds with Node 20
   (discontinued, October 2026); every deploy failed until the pin moved. `next.config.mjs` must retain the
   output-file-tracing inclusions for `swisseph-v2` and `prompts/`.
-- The `build` script runs `prisma generate && next build`, forcing Prisma to
-  regenerate its Vercel-compatible client and `rhel-openssl-3.0.x` engine even
-  when Vercel restores cached dependencies.
+- Vercel builds with `npm run vercel-build` (`vercel.json` →
+  `scripts/vercel-build.sh`), not `build`: `prisma generate` (regenerates the
+  client and `rhel-openssl-3.0.x` engine despite cached dependencies),
+  `next build`, then `prisma migrate deploy` when `VERCEL_ENV=production`.
+  Preview builds never migrate. Guarded by `tests/vercel-build.test.ts`.
+  Keep migrations compatible with the release still serving (add columns
+  first; drop or rename only in a later release).
 - `waitUntil()` plus route `maxDuration` provides a bounded window for AI and
   Duration Analysis after their `202` response. It is not a durable job queue;
   use the persisted run status/recovery routes when a pipeline outlives it.

@@ -168,11 +168,16 @@ Set the following environment variables in the Vercel dashboard:
 - **Node.js Version:** pin to match a new `.nvmrc`/`engines.node` in `package.json`, to avoid an ABI mismatch on `swisseph-v2`'s native `node-gyp rebuild` against cached `node_modules` across builds.
 
 ### Vercel Build Command
-Configure the Build Command in Vercel to:
-```bash
-npx prisma generate && npx prisma migrate deploy && next build
-```
-This ensures:
-1. The Prisma Client is generated inside the Vercel builder.
-2. The database schema migrations are applied automatically on every deploy.
-3. The NextJS project compiles successfully.
+The build command is versioned in `vercel.json` (`npm run vercel-build`, which
+runs `scripts/vercel-build.sh`), so nothing has to be set in the Vercel
+dashboard:
+1. `prisma generate` — the Prisma Client is generated inside the Vercel builder.
+2. `next build` — a failed build stops here, leaving the database untouched.
+3. `prisma migrate deploy` — **production only** (`VERCEL_ENV=production`).
+   Preview builds never migrate, so an unmerged branch cannot change the
+   production schema. A failed migration fails the deployment.
+
+Requires "Automatically expose System Environment Variables" (the build fails
+if `VERCEL_ENV` is missing rather than skipping migrations). The previous
+release serves while the migration runs, so migrations must be backward
+compatible.
