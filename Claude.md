@@ -577,10 +577,13 @@ filesystem is read-only). The AI Analysis and Duration Analysis pipelines
 are kept alive past their `202` response via `waitUntil()`, bounded by an
 explicit `maxDuration` — not a guarantee for pipelines that run longer than
 that ceiling. `COOKIE_SECURE=true` must be set explicitly on Vercel (not
-auto-derived). The `build` script runs `prisma generate` before `next build`
-so Vercel's dependency cache cannot retain a Prisma Client that predates a
-schema or binary-target change. See the spec folder for the full
-requirements/design/tasks.
+auto-derived). Vercel builds with `npm run vercel-build` (`vercel.json` →
+`scripts/vercel-build.sh`): `prisma generate` (so Vercel's dependency cache
+cannot retain a stale Prisma Client), `next build`, then **on production only**
+`prisma migrate deploy`. Preview builds never migrate, and a failed migration
+fails the deployment. The previous release serves while the migration runs, so
+migrations must stay compatible with it. Docker and local builds keep using
+`build`. See the spec folder for the full requirements/design/tasks.
 
 ---
 

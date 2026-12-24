@@ -1048,9 +1048,13 @@ Vercel (serverless)                            Supabase (PostgreSQL)
    normal app queries — serverless creates many short-lived connections
    that would otherwise exhaust Postgres's connection limit — while
    `DIRECT_URL` is the unpooled connection `prisma migrate deploy` needs.
-   The `build` script starts with `prisma generate && next build`, ensuring
-   Vercel regenerates the Prisma Client (including `rhel-openssl-3.0.x`) even
-   when it restores a cached `node_modules` directory.
+   Vercel builds with `npm run vercel-build` (`vercel.json` →
+   `scripts/vercel-build.sh`): `prisma generate`, so the Prisma Client
+   (including `rhel-openssl-3.0.x`) is regenerated even when `node_modules` is
+   restored from cache; `next build`; then, on production only,
+   `prisma migrate deploy`, so a release never serves against a schema that
+   lacks its columns. Migrations must stay compatible with the previous
+   release, which serves until the new one is live.
 5. **Health check.** `/api/health`'s reports-directory writability check is
    bypassed (`checks.reports_dir = 'ok'`) when `process.env.VERCEL` is set.
 6. **MCP HTTP transport** (`POST /api/mcp`, §3.9) needed no code change — it
