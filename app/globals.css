@@ -110,11 +110,11 @@
   --color-period-pd: 180 130 15;
 
   /* ─── Semantic: Planet Colors ─── */
-  --color-planet-sun: 194 88 10;
+  --color-planet-sun: 170 76 8;
   --color-planet-moon: 51 65 85;
   --color-planet-mars: 185 28 28;
-  --color-planet-mercury: 21 128 61;
-  --color-planet-jupiter: 161 130 7;
+  --color-planet-mercury: 20 116 56;
+  --color-planet-jupiter: 128 100 4;
   --color-planet-venus: 190 24 93;
   --color-planet-saturn: 30 86 160;
   --color-planet-rahu: 75 85 99;
@@ -162,7 +162,7 @@
   --secondary: 210 20% 96%;
   --secondary-foreground: 222 39% 11%;
   --muted: 210 20% 96%;
-  --muted-foreground: 215 16% 47%;
+  --muted-foreground: 215 16% 42%;
   --accent: 210 20% 96%;
   --accent-foreground: 222 39% 11%;
   --destructive: 0 84% 60%;
@@ -322,4 +322,110 @@ body {
   .text-balance {
     text-wrap: balance;
   }
+}
+
+/*
+ * Contrast. Accent text and tinted chips were written for the dark theme, so the
+ * light theme gets darker text and pale tints. `:where` keeps these at the
+ * utility's own specificity, so hover and `dark:` variants still apply.
+ */
+:where(html:not(.dark)) .text-red-300,
+:where(html:not(.dark)) .text-red-400,
+:where(html:not(.dark)) .text-red-500 { color: rgb(185 28 28); }
+:where(html:not(.dark)) .bg-red-900\/20,
+:where(html:not(.dark)) .bg-red-900\/30,
+:where(html:not(.dark)) .bg-red-950\/30,
+:where(html:not(.dark)) .bg-red-950\/40,
+:where(html:not(.dark)) .bg-red-900\/40 { background-color: rgb(254 226 226); }
+:where(html:not(.dark)) .text-orange-300,
+:where(html:not(.dark)) .text-orange-400 { color: rgb(154 52 18); }
+:where(html:not(.dark)) .bg-orange-900\/20,
+:where(html:not(.dark)) .bg-orange-950\/40 { background-color: rgb(255 237 213); }
+:where(html:not(.dark)) .text-amber-300,
+:where(html:not(.dark)) .text-amber-400,
+:where(html:not(.dark)) .text-amber-500 { color: rgb(146 64 14); }
+:where(html:not(.dark)) .bg-amber-900\/20,
+:where(html:not(.dark)) .bg-amber-950\/40 { background-color: rgb(254 243 199); }
+:where(html:not(.dark)) .text-yellow-400 { color: rgb(133 77 14); }
+:where(html:not(.dark)) .bg-yellow-900\/30 { background-color: rgb(254 249 195); }
+:where(html:not(.dark)) .text-lime-400 { color: rgb(63 98 18); }
+:where(html:not(.dark)) .bg-lime-900\/30 { background-color: rgb(236 252 203); }
+:where(html:not(.dark)) .text-green-300,
+:where(html:not(.dark)) .text-green-400 { color: rgb(22 101 52); }
+:where(html:not(.dark)) .bg-green-900\/30,
+:where(html:not(.dark)) .bg-green-950\/40 { background-color: rgb(220 252 231); }
+:where(html:not(.dark)) .text-emerald-300,
+:where(html:not(.dark)) .text-emerald-400 { color: rgb(6 95 70); }
+:where(html:not(.dark)) .bg-emerald-900\/30 { background-color: rgb(209 250 229); }
+:where(html:not(.dark)) .text-blue-300,
+:where(html:not(.dark)) .text-blue-400 { color: rgb(29 78 216); }
+:where(html:not(.dark)) .bg-blue-950\/40 { background-color: rgb(219 234 254); }
+:where(html:not(.dark)) .text-indigo-300,
+:where(html:not(.dark)) .text-indigo-400 { color: rgb(67 56 202); }
+:where(html:not(.dark)) .bg-indigo-900\/10,
+:where(html:not(.dark)) .bg-indigo-900\/20,
+:where(html:not(.dark)) .bg-indigo-900\/30 { background-color: rgb(224 231 255); }
+:where(html:not(.dark)) .text-purple-300,
+:where(html:not(.dark)) .text-purple-400 { color: rgb(126 34 206); }
+:where(html:not(.dark)) .bg-purple-950\/40 { background-color: rgb(243 232 255); }
+:where(html:not(.dark)) .text-pink-300,
+:where(html:not(.dark)) .text-pink-400 { color: rgb(190 24 93); }
+:where(html:not(.dark)) .bg-pink-950\/40 { background-color: rgb(252 231 243); }
+:where(html:not(.dark)) .text-amber-500\/80 { color: rgb(146 64 14); }
+:where(html:not(.dark)) .text-brand-300,
+:where(html:not(.dark)) .text-brand-400 { color: rgb(var(--brand-primary-700)); }
+:where(html:not(.dark)) .text-gold-300,
+:where(html:not(.dark)) .text-gold-400,
+:where(html:not(.dark)) .text-gold-500 { color: rgb(var(--brand-accent-700)); }
+:where(html:not(.dark)) .bg-brand-900\/10,
+:where(html:not(.dark)) .bg-brand-900\/30,
+:where(html:not(.dark)) .bg-brand-900\/60 { background-color: rgb(var(--brand-primary-100)); }
+:where(html:not(.dark)) .bg-gold-900\/20,
+:where(html:not(.dark)) .bg-gold-900\/30,
+:where(html:not(.dark)) .bg-gold-900\/40 { background-color: rgb(var(--brand-accent-100)); }
+:where(.dark) .text-gray-500,
+:where(.dark) .text-gray-600 { color: rgb(var(--color-gray-400)); }
+
+/* Row names stay on screen while a wide table scrolls sideways (watchOverflow). */
+.sticky-cell {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background-color: rgb(var(--color-gray-900));
+}
+
+/* Small muted text in the light theme: enough contrast on tinted panels too. */
+:where(html:not(.dark)) .text-gray-500,
+:where(html:not(.dark)) .text-gray-600 { color: rgb(75 85 99); }
+
+/* Phone layout for the Gochar range table: one card per interval. */
+@media (max-width: 639px) {
+  .gochar-cards,
+  .gochar-cards tbody { display: block; }
+  .gochar-cards thead { display: none; }
+  .gochar-cards tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 0.75rem;
+    border-top: 1px solid rgb(var(--color-gray-800));
+    padding: 0.5rem 0.75rem;
+  }
+  .gochar-cards th,
+  .gochar-cards td { display: block; padding: 0.125rem 0; text-align: left; white-space: normal; }
+  .gochar-cards th { grid-column: 1 / -1; position: static; background: transparent; }
+  .gochar-cards td::before { content: attr(data-label) ': '; color: rgb(var(--color-gray-500)); }
+}
+
+/* Shaded right edge while a wide table has columns out of view (watchOverflow). */
+.scroll-cue { position: relative; }
+.scroll-cue[data-more='true']::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 2rem;
+  pointer-events: none;
+  background: linear-gradient(to left, rgb(0 0 0 / 0.2), transparent);
+}
+:where(.dark) .scroll-cue[data-more='true']::after {
+  background: linear-gradient(to left, rgb(0 0 0 / 0.6), transparent);
 }

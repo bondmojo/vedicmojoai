@@ -8,7 +8,7 @@
 
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect, useRef } from 'react'
 
 // ─── Division metadata ───────────────────────────────────────────────
 
@@ -94,6 +94,10 @@ interface Props {
   dashaTree: Record<string, unknown>
   charaDasha?: Record<string, unknown>
   form: CopyForAIForm
+  /** Calculation system and ayanamsa the chart was computed with. */
+  calculation?: { system: string; ayanamsa: string; sunriseRule?: string }
+  /** True when that system has no Chara Dasha, so it cannot be copied. */
+  charaDashaUnavailable?: boolean
   onClose: () => void
 }
 
@@ -106,8 +110,14 @@ export function buildPayload(
   charaDasha: Record<string, unknown> | undefined,
   form: Props['form'],
   availableDivisions: number[],
+  calculation?: Props['calculation'],
 ): Record<string, unknown> {
   const out: Record<string, unknown> = {}
+
+  // Always stated, so the numbers are never read under the wrong system.
+  if (calculation && selected.size > 0) {
+    out.calculation_system = { system: calculation.system, ayanamsa: calculation.ayanamsa }
+  }
 
   if (selected.has('birth_info')) {
     const birthInfo: Record<string, unknown> = {
@@ -117,7 +127,7 @@ export function buildPayload(
       timezone_offset_hours: parseFloat(form.timezone),
       latitude: parseFloat(form.latitude),
       longitude: parseFloat(form.longitude),
-      sunrise_convention: form.sunriseMode,
+      sunrise_convention: calculation?.sunriseRule ?? form.sunriseMode,
     }
 
     // Manual coordinates deliberately have no authoritative place label.
@@ -134,7 +144,8 @@ export function buildPayload(
       lagna_sign_number: chart.lagnaSignNumber,
       lagna_longitude: chart.lagnaLongitude,
       lagna_degree_in_sign: chart.lagnaDegreeInSign,
-      ayanamsa_lahiri: chart.ayanamsa,
+      ayanamsa: chart.ayanamsa,
+      ...(calculation ? { ayanamsa_name: calculation.ayanamsa } : {}),
     }
   }
 
@@ -232,7 +243,7 @@ export function buildPayload(
   if (selected.has('transits')) {
     const tr = chart.transits as Record<string, unknown> | undefined
     out.transits_gochar = tr
-      ? { planets: tr.planets, date: tr.date }
+      ? { as_of: tr.asOf, planets: tr.transits }
       : null
   }
 
@@ -258,7 +269,36 @@ export function buildPayload(
 
 // ─── Component ───────────────────────────────────────────────────────
 
-export default function CopyForAIPanel({ chart, dashaTree, charaDasha, form, onClose }: Props) {
+export default function CopyForAIPanel({
+  chart,
+  dashaTree,
+  charaDasha,
+  form,
+  calculation,
+  charaDashaUnavailable = false,
+  onClose,
+}: Props) {
+  const drawerRef = useRef<HTMLDivElement>(null)
+  const closeRef = useRef<HTMLButtonElement>(null)
+
+  // Modal behaviour: focus moves in, stays in, and returns to the opener.
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null
+    closeRef.current?.focus()
+    return () => opener?.focus()
+  }, [])
+
+  function handleKeyDown(event: React.KeyboardEvent) {
+    if (event.key === 'Escape') { onClose(); return }
+    if (event.key !== 'Tab') return
+    const focusable = drawerRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled)')
+    if (!focusable?.length) return
+    const first = focusable[0]
+    const last = focusable[focusable.length - 1]
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
+  }
+
   // Discover which divisional charts are present in the data
   const availableDivisions = useMemo(() => {
     const divs = chart.divisionalCharts as Array<Record<string, unknown>> | undefined
@@ -267,9 +307,9 @@ export default function CopyForAIPanel({ chart, dashaTree, charaDasha, form, onC
 
   // All item IDs (fixed + per-division)
   const allIds = useMemo(() => [
-    ...FIXED_SECTIONS.map((s) => s.id),
+    ...FIXED_SECTIONS.map((s) => s.id).filter((id) => !(id === 'chara_dasha' && charaDashaUnavailable)),
     ...availableDivisions.map((d) => `d${d}`),
-  ], [availableDivisions])
+  ], [availableDivisions, charaDashaUnavailable])
 
   const [selected, setSelected] = useState<Set<string>>(() => new Set(allIds))
   const [copied, setCopied] = useState(false)
@@ -292,7 +332,8 @@ export default function CopyForAIPanel({ chart, dashaTree, charaDasha, form, onC
     })
   }
 
-  function toggleGroup(ids: string[]) {
+  function toggleGroup(groupIds: string[]) {
+    const ids = groupIds.filter((id) => allIds.includes(id))
     setSelected((prev) => {
       const allOn = ids.every((id) => prev.has(id))
       const next = new Set(prev)
@@ -305,7 +346,7 @@ export default function CopyForAIPanel({ chart, dashaTree, charaDasha, form, onC
   function deselectAll() { setSelected(new Set()) }
 
   async function handleCopy() {
-    const payload = buildPayload(selected, chart, dashaTree, charaDasha, form, availableDivisions)
+    const payload = buildPayload(selected, chart, dashaTree, charaDasha, form, availableDivisions, calculation)
     const json = JSON.stringify(payload, null, 2)
     await navigator.clipboard.writeText(json)
     setCopied(true)
@@ -322,15 +363,22 @@ export default function CopyForAIPanel({ chart, dashaTree, charaDasha, form, onC
       onClick={(e) => { if (e.target === e.currentTarget) onClose() }}
     >
       {/* Drawer */}
-      <div className="relative h-full w-full max-w-md bg-gray-950 border-l border-gray-700 flex flex-col overflow-hidden shadow-2xl">
+      <div
+        ref={drawerRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="copy-for-ai-title"
+        onKeyDown={handleKeyDown}
+        className="relative h-full w-full max-w-md bg-gray-950 border-l border-gray-700 flex flex-col overflow-hidden shadow-2xl">
 
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-700 shrink-0">
           <div>
-            <h2 className="text-base font-semibold text-ink">Copy Chart for AI</h2>
+            <h2 id="copy-for-ai-title" className="text-base font-semibold text-ink">Copy Chart for AI</h2>
             <p className="text-xs text-gray-500 mt-0.5">Select sections → Copy JSON → Paste into ChatGPT / Gemini</p>
           </div>
           <button
+            ref={closeRef}
             onClick={onClose}
             className="rounded p-1.5 text-gray-400 hover:bg-gray-800 hover:text-ink transition-colors"
             aria-label="Close"
@@ -351,7 +399,7 @@ export default function CopyForAIPanel({ chart, dashaTree, charaDasha, form, onC
 
           {/* Fixed groups */}
           {Object.entries(groups).map(([groupName, sections]) => {
-            const ids = sections.map((s) => s.id)
+            const ids = sections.map((s) => s.id).filter((id) => allIds.includes(id))
             const allOn = ids.every((id) => selected.has(id))
             return (
               <div key={groupName}>
@@ -370,10 +418,13 @@ export default function CopyForAIPanel({ chart, dashaTree, charaDasha, form, onC
                       <input
                         type="checkbox"
                         checked={selected.has(s.id)}
+                        disabled={!allIds.includes(s.id)}
                         onChange={() => toggle(s.id)}
                         className="rounded border-gray-600 bg-gray-800 text-indigo-500 focus:ring-indigo-500 focus:ring-1"
                       />
-                      <span className="text-sm text-gray-300 group-hover:text-ink transition-colors">{s.label}</span>
+                      <span className="text-sm text-gray-300 group-hover:text-ink transition-colors">
+                        {s.label}{!allIds.includes(s.id) ? ' (not available for this system)' : ''}
+                      </span>
                     </label>
                   ))}
                 </div>

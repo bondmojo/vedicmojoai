@@ -177,14 +177,14 @@ export default function ChartSummaryTab({
               {planetRows.data.map((p) => (
                 <div key={p.planet} className="flex items-center justify-between text-xs">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className={`font-medium w-[52px] ${planetColorClass(p.planet)}`}>
-                      {p.planet}{p.retrograde ? ' ®' : ''}
+                    <span className={`font-medium w-[68px] whitespace-nowrap ${planetColorClass(p.planet)}`}>
+                      {p.planet}{p.retrograde ? ' (R)' : ''}
                     </span>
                   </div>
                   <span className="text-muted-foreground font-mono text-[11px]">
                     {p.sign} {formatDeg(p.degreeInSign)}
                   </span>
-                  <span className="text-muted-foreground/70 text-[10px] w-[28px] text-right">
+                  <span className="text-muted-foreground text-[10px] w-[28px] text-right">
                     H{p.house}
                   </span>
                 </div>
@@ -263,7 +263,7 @@ export default function ChartSummaryTab({
                   <span className="text-ink text-[11px] truncate flex-1 text-right">
                     {n.nakshatra} <span className="text-muted-foreground">P{n.pada}</span>
                   </span>
-                  <span className="text-muted-foreground/70 text-[10px] ml-2 w-[24px] text-right">
+                  <span className="text-muted-foreground text-[10px] ml-2 w-[24px] text-right">
                     {n.nakshatraLord.substring(0, 2)}
                   </span>
                 </div>
@@ -281,7 +281,7 @@ export default function ChartSummaryTab({
                 const abbr = isAbbreviated ? k.karaka : Object.entries(KARAKA_SHORT).find(([, v]) => v === k.karaka)?.[0] ?? ''
                 return (
                   <div key={k.karaka} className="flex items-center justify-between text-xs">
-                    <span className="text-muted-foreground/80 w-[100px] shrink-0 truncate">{label}</span>
+                    <span className="text-muted-foreground w-[100px] shrink-0 truncate">{label}</span>
                     <span className={`font-medium ${planetColorClass(k.planet)}`}>{k.planet}</span>
                     {abbr && (
                       <span className="text-gold-500 font-semibold w-[32px] text-right shrink-0">{abbr}</span>

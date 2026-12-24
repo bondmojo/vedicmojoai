@@ -149,14 +149,19 @@ its true-sidereal-solar-year Vimshottari tree. SSS charts **cannot be saved**
 yet (Task 6 — `from-compute` still answers 422
 `CALCULATION_PROFILE_PERSISTENCE_UNAVAILABLE`).
 
-To view SSS in the UI, a user picks it as their **default calculation
-system** on `/account`: two selectors, planetary model and ayanamsa, stored in
+In the UI, a user's **default calculation system** is set on `/account` (two
+selectors, planetary model and ayanamsa, stored in
 `User.defaultCalculationSystem` through `GET`/`PUT
-/api/account/calculation-system`. The Chart Computation page then computes
-with it. Because SSS charts can't be saved yet, they are view-only there: Save
-Chart and Run AI Analysis are disabled with a note. A loaded saved chart is
-always recomputed in its own system. A per-chart selector on the form is still
-Task 8.
+/api/account/calculation-system`), and the Chart Computation form has the same
+two selectors to change it for one chart; changing them recomputes the chart on
+screen. Because SSS charts can't be saved yet, they are view-only: Save Chart
+and Run AI Analysis are disabled with a note. A loaded saved chart is
+recomputed in its own system, and changing it there starts a separate, unsaved
+chart. Save and Run AI Analysis are also disabled while the form differs from
+the chart on screen. `POST /api/compute` lists what the system cannot do in
+`unsupportedFeatures` (`chara_dasha`, `varshaphal`, `gochar_range` for SSS), and
+the page marks or hides those views. The "generate as separate chart" flow is
+still Task 8.
 
 **Deployment opt-in.** SSS is off unless the deployment sets
 `ENABLE_SSS_CALCULATION=true` (or `1`); it is not tied to `NODE_ENV`, because
@@ -501,8 +506,9 @@ docs/           ERD.md, HLD.md, DFD.md, computation_*.md, USER_STORIES
 - **`PipelineRun`** keeps a required legacy `chartId` (`Chart` FK) and a nullable
   `unifiedChartId` (`UnifiedChart` FK). AI Analysis from a unified chart ensures a
   matching `Chart` exists by `chartHash`, then sets both.
-- **All chart CRUD goes through `UnifiedChart`** — the compute page's Save/Load/
-  Delete, renames (`PATCH /api/unified-charts/[id]`), and every pipeline read.
+- **All chart CRUD goes through `UnifiedChart`** — the compute page's Save/Load,
+  delete and renames (`PATCH /api/unified-charts/[id]`) from the Charts pages,
+  and every pipeline read.
   `SavedChart` is legacy/read-only (promote old rows: `npm run db:migrate-saved`).
 - Other tables: `Chart` (legacy immutable input), `SavedChart` (legacy computed
   store), `Wave1Cache`, `WaveOutput`, `RunMessage`, `ModelConfig`.

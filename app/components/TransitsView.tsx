@@ -11,17 +11,9 @@ import { planetColorClass } from '@/lib/brandColors'
 import GocharRangeTable from './GocharRangeTable'
 import { useGocharRange, type GocharRequestSource } from './useGocharRange'
 import GocharCharts from './GocharCharts'
+import { watchOverflow } from './watchOverflow'
+import { formatDay, formatDayTime, formatDms } from '@/lib/format-display'
 
-function dms(dec: number) {
-  const d = Math.floor(dec), m = Math.floor((dec-d)*60), s = Math.round(((dec-d)*60-m)*60)
-  return `${d}°${m.toString().padStart(2,'0')}'${s.toString().padStart(2,'0')}"`
-}
-function fmtDate(iso: string) {
-  return new Date(iso).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})
-}
-function fmtDateShort(iso: string) {
-  return new Date(iso).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'2-digit'})
-}
 
 interface TransitPlanet { planet:string;longitude:number;sign:string;signNumber:number;degreeInSign:number;retrograde:boolean;houseFromMoon:number;houseFromLagna:number }
 interface SadeSatiPeriod { phase:'rising'|'peak'|'setting';phaseSign:string;startApprox:string;endApprox:string;isCurrent:boolean }
@@ -42,6 +34,10 @@ interface TransitsViewProps {
   gocharSource: GocharRequestSource
   /** Natal D1 paired with the chart currently displayed. */
   natalD1?: unknown
+  /** Ayanamsa of the chart's calculation system. */
+  ayanamsaLabel?: string
+  /** Set when the calculation system cannot compute a date range. */
+  gocharUnavailableReason?: string
 }
 
 function utcCalendarDate(iso: string | undefined): string {
@@ -49,7 +45,14 @@ function utcCalendarDate(iso: string | undefined): string {
   return new Date().toISOString().slice(0, 10)
 }
 
-export default function TransitsView({ data: rawData, birthDate, gocharSource, natalD1 }: TransitsViewProps) {
+export default function TransitsView({
+  data: rawData,
+  birthDate,
+  gocharSource,
+  natalD1,
+  ayanamsaLabel = 'Lahiri',
+  gocharUnavailableReason,
+}: TransitsViewProps) {
   const [section, setSection] = useState<'gochar'|'sadesati'|'moon'|'asc'>('gochar')
   const [dateFrom, setDateFrom] = useState(() => utcCalendarDate(rawData?.asOf))
   const [dateTo, setDateTo] = useState(() => utcCalendarDate(rawData?.asOf))
@@ -79,7 +82,7 @@ export default function TransitsView({ data: rawData, birthDate, gocharSource, n
       {/* Sub-section tabs */}
       <div className="inline-flex rounded-lg border border-gray-700 overflow-hidden">
         {(['gochar','sadesati','moon','asc'] as const).map(k => (
-          <button key={k} onClick={()=>setSection(k)}
+          <button key={k} type="button" aria-pressed={section===k} onClick={()=>setSection(k)}
             className={`px-4 py-1.5 text-xs font-medium transition-colors ${section===k?'bg-indigo-600 text-white':'bg-gray-800 text-gray-400 hover:text-ink'}`}>
             {k==='gochar'?'Gochar':k==='sadesati'?'Sade Sati':k==='moon'?'Moon Transits':'Asc Transits'}
           </button>
@@ -93,18 +96,19 @@ export default function TransitsView({ data: rawData, birthDate, gocharSource, n
             <div className="bg-gray-800/50 px-4 py-3 border-b border-gray-700 flex justify-between">
               <div>
                 <h3 className="text-sm font-semibold">Current Gochar Positions</h3>
-                <p className="text-xs text-gray-500 mt-0.5">As of {fmtDate(data.asOf)} | Sidereal Lahiri</p>
+                <p className="text-xs text-gray-500 mt-0.5">As of {formatDayTime(data.asOf)} | Sidereal {ayanamsaLabel}</p>
               </div>
               <div className="text-xs text-gray-500 text-right">
                 Natal Moon: <span className="text-slate-300">{data.natalMoonSign}</span><br/>
                 Transit Moon: <span className={data.moonTransitSameAsNatal?'text-yellow-400':'text-ink'}>{data.currentMoonSign}</span>
               </div>
             </div>
-            <div className="overflow-x-auto">
+            <div className="scroll-cue">
+            <div ref={watchOverflow} className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="text-xs text-gray-400 border-b border-gray-700">
-                    <th className="px-3 py-2 text-left">Planet</th>
+                    <th className="sticky-cell px-3 py-2 text-left">Planet</th>
                     <th className="px-3 py-2 text-left">Sign</th>
                     <th className="px-3 py-2 text-right">Degree</th>
                     <th className="px-3 py-2 text-center">R</th>
@@ -115,9 +119,9 @@ export default function TransitsView({ data: rawData, birthDate, gocharSource, n
                 <tbody>
                   {(Array.isArray(data.transits) ? data.transits : []).map(t => (
                     <tr key={t.planet} className="border-b border-gray-800 hover:bg-gray-800/30">
-                      <td className={`px-3 py-2 font-medium ${planetColorClass(t.planet)}`}>{t.planet}</td>
+                      <td className={`sticky-cell px-3 py-2 font-medium ${planetColorClass(t.planet)}`}>{t.planet}</td>
                       <td className="px-3 py-2 text-gray-300">{t.sign}</td>
-                      <td className="px-3 py-2 text-right font-mono text-xs text-gray-300">{dms(t.degreeInSign)}</td>
+                      <td className="px-3 py-2 text-right font-mono text-xs text-gray-300">{formatDms(t.degreeInSign)}</td>
                       <td className="px-3 py-2 text-center text-xs text-amber-400 font-bold">{t.retrograde?'R':''}</td>
                       <td className="px-3 py-2 text-center"><span className="inline-flex items-center justify-center w-6 h-6 rounded bg-gray-700 text-xs">{t.houseFromMoon}</span></td>
                       <td className="px-3 py-2 text-center"><span className="inline-flex items-center justify-center w-6 h-6 rounded bg-gray-700 text-xs">{t.houseFromLagna}</span></td>
@@ -126,6 +130,7 @@ export default function TransitsView({ data: rawData, birthDate, gocharSource, n
                 </tbody>
               </table>
             </div>
+            </div>
           </div>
 
           <GocharCharts
@@ -133,13 +138,17 @@ export default function TransitsView({ data: rawData, birthDate, gocharSource, n
             asOf={data.asOf}
             transits={Array.isArray(data.transits) ? data.transits : []}
             ascendantTransits={data.ascendantTransits}
+            ayanamsaLabel={ayanamsaLabel}
           />
 
           <section className="rounded-lg border border-gray-700 bg-gray-900/30 p-4" aria-labelledby="gochar-range-heading">
             <div className="mb-3">
               <h3 id="gochar-range-heading" className="text-sm font-semibold">Gochar by date range</h3>
-              <p className="mt-0.5 text-xs text-gray-500">Lahiri sidereal Gochar. Calendar dates are inclusive; returned intervals are UTC.</p>
+              <p className="mt-0.5 text-xs text-gray-500">{ayanamsaLabel} sidereal Gochar. Calendar dates are inclusive; returned intervals are UTC.</p>
             </div>
+            {gocharUnavailableReason ? (
+              <p role="status" className="text-xs text-gray-400">{gocharUnavailableReason}</p>
+            ) : (
             <form
               className="flex flex-wrap items-end gap-3"
               onSubmit={(event) => {
@@ -187,6 +196,7 @@ export default function TransitsView({ data: rawData, birthDate, gocharSource, n
                 {gochar.loading ? 'Loading Gochar…' : 'View Gochar'}
               </button>
             </form>
+            )}
             {gochar.error && (
               <p role="status" className="mt-3 rounded border border-red-800 bg-red-950/30 px-3 py-2 text-xs text-red-300">
                 {gochar.error}
@@ -232,8 +242,8 @@ export default function TransitsView({ data: rawData, birthDate, gocharSource, n
                       {t.sign}
                       {t.isCurrent && <span className="text-[10px] bg-indigo-600 text-white px-1 rounded">NOW</span>}
                     </td>
-                    <td className="px-3 py-2 text-xs text-gray-400">{fmtDateShort(t.entryDate)}</td>
-                    <td className="px-3 py-2 text-xs text-gray-400">{fmtDateShort(t.exitDate)}</td>
+                    <td className="px-3 py-2 text-xs text-gray-400">{formatDay(t.entryDate)}</td>
+                    <td className="px-3 py-2 text-xs text-gray-400">{formatDay(t.exitDate)}</td>
                     <td className="px-3 py-2 text-center"><span className="inline-flex items-center justify-center w-6 h-6 rounded bg-gray-700 text-xs">{t.houseFromMoon}</span></td>
                   </tr>
                 ))}
@@ -267,8 +277,8 @@ export default function TransitsView({ data: rawData, birthDate, gocharSource, n
                       {t.sign}
                       {t.isCurrent && <span className="text-[10px] bg-indigo-600 text-white px-1 rounded">NOW</span>}
                     </td>
-                    <td className="px-3 py-2 text-xs text-gray-400">{fmtDate(t.entryDate)}</td>
-                    <td className="px-3 py-2 text-xs text-gray-400">{fmtDate(t.exitDate)}</td>
+                    <td className="px-3 py-2 text-xs text-gray-400">{formatDayTime(t.entryDate)}</td>
+                    <td className="px-3 py-2 text-xs text-gray-400">{formatDayTime(t.exitDate)}</td>
                     <td className="px-3 py-2 text-center"><span className="inline-flex items-center justify-center w-6 h-6 rounded bg-gray-700 text-xs">{t.houseFromLagna}</span></td>
                   </tr>
                 ))}

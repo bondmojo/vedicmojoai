@@ -8,6 +8,7 @@
 'use client'
 
 import { useCallback, useRef, useState } from 'react'
+import { redirectIfSignedOut, UNREACHABLE_MESSAGE } from '@/lib/session-redirect'
 import type { BirthInput } from '@/engine/compute/types'
 import type { GocharApiResponse } from '@/lib/gocharRange'
 
@@ -57,6 +58,20 @@ export function gocharErrorMessage(payload: unknown): string {
     if (typeof error === 'string' && error.trim()) return error
   }
   return 'Gochar range request failed.'
+}
+
+/** The API names its own fields; the form calls them something else. */
+function readableGocharMessage(message: string): string {
+  return message
+    .replace(/dateFrom must be strictly before dateTo.*$/, 'The From date must be before the To date.')
+    .replace(
+      /Requested span \([^)]*\) exceeds the 1096 days limit for includeMoon=false/,
+      'Choose a range of 3 years or less.',
+    )
+    .replace(
+      /Requested span \([^)]*\) exceeds the 366 days limit for includeMoon=true/,
+      'With the Moon included, choose a range of 1 year or less.',
+    )
 }
 
 function sourceCacheKey(source: GocharRequestSource): string {
@@ -133,12 +148,13 @@ export function useGocharRange(source: GocharRequestSource): UseGocharRangeResul
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       })
+      if (redirectIfSignedOut(response)) return
       const payload: unknown = await response.json().catch(() => undefined)
 
       if (requestId !== requestSequence.current) return
 
       if (!response.ok) {
-        setErrorState({ sourceKey: requestSourceKey, value: gocharErrorMessage(payload) })
+        setErrorState({ sourceKey: requestSourceKey, value: readableGocharMessage(gocharErrorMessage(payload)) })
         return
       }
 
@@ -149,7 +165,10 @@ export function useGocharRange(source: GocharRequestSource): UseGocharRangeResul
       if (requestId !== requestSequence.current) return
       setErrorState({
         sourceKey: requestSourceKey,
-        value: caught instanceof Error && caught.message ? caught.message : 'Gochar range request failed.',
+        // `fetch` rejects with a TypeError when the server cannot be reached.
+        value: caught instanceof TypeError
+          ? UNREACHABLE_MESSAGE
+          : caught instanceof Error && caught.message ? caught.message : 'Gochar range request failed.',
       })
     } finally {
       if (requestId === requestSequence.current) {

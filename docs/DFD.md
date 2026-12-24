@@ -705,6 +705,8 @@ PRACTITIONER
 │  • Chara Dasha only if the    │
 │    model supports it (else an │
 │    unsupportedFeatures entry) │
+│  • Also lists unsupported     │
+│    Varshaphal / Gochar range  │
 └──────────────┬────────────────┘
                │ ComputedChart + DashaTree (JSON)
                │

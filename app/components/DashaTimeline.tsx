@@ -7,6 +7,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import GocharRangeTable from './GocharRangeTable'
+import { formatDay, formatUtcInstant } from '@/lib/format-display'
 import { useGocharRange } from './useGocharRange'
 import type { GocharRequestSource } from './useGocharRange'
 
@@ -43,6 +44,14 @@ const PLANET_COLORS: Record<string, string> = {
 
 const FALLBACK_COLOR = 'bg-neutral-600'
 
+// Label colour on each bar. The dark theme's bars are light, as is the Moon's in
+// both themes, so those take dark text.
+const BAR_TEXT: Record<string, string> = {
+  Moon: 'text-neutral-950',
+  Rahu: 'text-white',
+}
+const DEFAULT_BAR_TEXT = 'text-white dark:text-neutral-950'
+
 // Planet dot colors for list items (lighter shade visible on dark backgrounds)
 const PLANET_DOT: Record<string, string> = {
   Sun: 'bg-planet-sun',
@@ -56,21 +65,6 @@ const PLANET_DOT: Record<string, string> = {
   Ketu: 'bg-planet-ketu',
 }
 
-function formatDate(dateStr: string): string {
-  return new Date(dateStr).toLocaleDateString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  })
-}
-
-function formatDateShort(dateStr: string): string {
-  return new Date(dateStr).toLocaleDateString('en-IN', {
-    month: 'short',
-    year: 'numeric',
-  })
-}
-
 function isActive(start: string, end: string, now: Date): boolean {
   return new Date(start) <= now && new Date(end) > now
 }
@@ -78,9 +72,12 @@ function isActive(start: string, end: string, now: Date): boolean {
 export default function DashaTimeline({
   dashaTree,
   gocharSource,
+  gocharUnavailableReason,
 }: {
   dashaTree: DashaTree
   gocharSource: GocharRequestSource
+  /** Set when the calculation system cannot compute a date range. */
+  gocharUnavailableReason?: string
 }) {
   const now = new Date()
   const hasData = Boolean(dashaTree?.mahadashas?.length)
@@ -105,7 +102,7 @@ export default function DashaTimeline({
   const [pdIncludeMoon, setPdIncludeMoon] = useState(false)
   const gochar = useGocharRange(gocharSource)
 
-  const currentMDRef = useRef<HTMLDivElement>(null)
+  const currentMDRef = useRef<HTMLButtonElement>(null)
 
   function isSelectedPD(mdIndex: number, adIndex: number, pdIndex: number): boolean {
     return selectedPD?.[0] === mdIndex
@@ -169,6 +166,9 @@ export default function DashaTimeline({
             <p className="text-xs text-gray-400 mt-1">
               Balance at birth: {dashaTree.balance_years.toFixed(2)} years
             </p>
+            {gocharUnavailableReason && (
+              <p className="text-xs text-gray-400 mt-1">{gocharUnavailableReason}</p>
+            )}
           </div>
           {currentMDIndex >= 0 && (
             <div className="text-right">
@@ -194,16 +194,21 @@ export default function DashaTimeline({
               const widthPct = (md.duration_days / totalDays) * 100
               const isCurrent = i === currentMDIndex
               return (
-                <div
+                <button
+                  type="button"
                   key={i}
                   ref={isCurrent ? currentMDRef : undefined}
-                  className={`${PLANET_COLORS[md.lord] ?? FALLBACK_COLOR} flex items-center justify-center text-[10px] font-medium text-white cursor-pointer hover:opacity-80 transition-opacity ${isCurrent ? 'ring-2 ring-white ring-inset' : ''}`}
+                  className={`${PLANET_COLORS[md.lord] ?? FALLBACK_COLOR} flex items-center justify-center text-[10px] font-medium ${BAR_TEXT[md.lord] ?? DEFAULT_BAR_TEXT} cursor-pointer hover:opacity-80 transition-opacity ${isCurrent ? 'ring-2 ring-white ring-inset' : ''}`}
                   style={{ width: `${widthPct}%` }}
                   onClick={() => { setExpandedMD(expandedMD === i ? null : i); setExpandedAD(null) }}
-                  title={`${md.lord}: ${formatDate(md.start)} - ${formatDate(md.end)}`}
+                  title={`${md.lord}: ${formatDay(md.start)} - ${formatDay(md.end)}`}
+                  aria-label={`${md.lord} Mahadasha, ${formatDay(md.start)} to ${formatDay(md.end)}`}
+                  aria-expanded={expandedMD === i}
                 >
-                  {widthPct > 4 ? md.lord.substring(0, 3) : ''}
-                </div>
+                  {widthPct > 4 ? (
+                    <span className={widthPct > 9 ? undefined : 'hidden sm:inline'}>{md.lord.substring(0, 3)}</span>
+                  ) : ''}
+                </button>
               )
             })}
           </div>
@@ -211,7 +216,7 @@ export default function DashaTimeline({
             <div
               className="absolute top-0 h-8 w-0.5 bg-red-500 pointer-events-none"
               style={{ left: `${todayPct}%` }}
-              title={`Today: ${formatDate(now.toISOString())}`}
+              title={`Today: ${formatDay(now.toISOString())}`}
             />
           )}
         </div>
@@ -229,8 +234,10 @@ export default function DashaTimeline({
               className={`rounded-lg border transition-colors ${isCurrent ? 'border-brand-500 bg-brand-900/10' : 'border-gray-700 bg-gray-800/30'}`}
             >
               <button
+                type="button"
+                aria-expanded={isExpanded}
                 onClick={() => { setExpandedMD(isExpanded ? null : i); setExpandedAD(null) }}
-                className="w-full p-4 flex items-center justify-between text-left hover:bg-gray-700/20 rounded-lg transition-colors"
+                className="w-full p-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-left hover:bg-gray-700/20 rounded-lg transition-colors"
               >
                 <div className="flex items-center gap-3">
                   <div className={`w-3 h-3 rounded-full ${PLANET_DOT[md.lord] ?? FALLBACK_COLOR}`} />
@@ -243,7 +250,7 @@ export default function DashaTimeline({
                 </div>
                 <div className="flex items-center gap-2 text-xs text-gray-400">
                   <span>
-                    {formatDateShort(md.start)} → {formatDateShort(md.end)}
+                    {formatDay(md.start)} → {formatDay(md.end)}
                     <span className="ml-2 text-gray-500">
                       ({(md.duration_days / 365.2425).toFixed(1)}y)
                     </span>
@@ -256,16 +263,18 @@ export default function DashaTimeline({
 
               {/* Antardasha expansion */}
               {isExpanded && md.antardashas && (
-                <div className="px-4 pb-4 space-y-1 border-l-2 border-brand-700/40 ml-3 sm:ml-6">
+                <div className="px-1 sm:px-4 pb-4 space-y-1 border-l-2 border-brand-700/40 ml-1 sm:ml-6">
                   {md.antardashas.map((ad, j) => {
                     const isCurrentAD = isCurrent && j === currentADIndex
                     const isADExpanded = expandedAD === j
 
                     return (
-                      <div key={j} className="pl-3">
+                      <div key={j} className="pl-1 sm:pl-3">
                         <button
+                          type="button"
+                          aria-expanded={isADExpanded}
                           onClick={() => setExpandedAD(isADExpanded ? null : j)}
-                          className={`w-full rounded px-3 py-2 flex items-center justify-between text-xs transition-colors ${isCurrentAD ? 'bg-brand-900/30 border border-brand-700' : 'hover:bg-gray-700/40'}`}
+                          className={`w-full rounded px-2 sm:px-3 py-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs transition-colors ${isCurrentAD ? 'bg-brand-900/30 border border-brand-700' : 'hover:bg-gray-700/40'}`}
                         >
                           <div className="flex items-center gap-2">
                             <div className={`w-2 h-2 rounded-full ${PLANET_DOT[ad.lord] ?? FALLBACK_COLOR}`} />
@@ -278,7 +287,7 @@ export default function DashaTimeline({
                           </div>
                           <div className="flex items-center gap-2">
                             <span className="text-gray-500">
-                              {formatDateShort(ad.start)} → {formatDateShort(ad.end)}
+                              {formatDay(ad.start)} → {formatDay(ad.end)}
                             </span>
                             <svg className={`w-3 h-3 text-gray-500 transition-transform ${isADExpanded ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                               <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
@@ -288,7 +297,7 @@ export default function DashaTimeline({
 
                         {/* Pratyantar expansion */}
                         {isADExpanded && ad.pratyantardashas && (
-                          <div className="ml-3 sm:ml-6 mt-1 space-y-0.5 border-l border-gray-700/40 pl-3">
+                          <div className="ml-1 sm:ml-6 mt-1 space-y-0.5 border-l border-gray-700/40 pl-1 sm:pl-3">
                             {ad.pratyantardashas.map((pd, k) => {
                               const isCurrentPD = isCurrentAD && isActive(pd.start, pd.end, now)
                               const isPDSelected = isSelectedPD(i, j, k)
@@ -298,15 +307,21 @@ export default function DashaTimeline({
                                   key={k}
                                   className={`rounded ${isCurrentPD ? 'bg-gold-900/30 border border-gold-700/50 text-gold-300' : 'text-gray-500'}`}
                                 >
+                                  {gocharUnavailableReason ? (
+                                    <div className="flex flex-wrap items-center justify-between gap-x-3 px-2 sm:px-3 py-1.5 text-[10px]">
+                                      <span>{pdLabel}{isCurrentPD ? ' · active' : ''}</span>
+                                      <span className="whitespace-nowrap">{formatDay(pd.start)} → {formatDay(pd.end)}</span>
+                                    </div>
+                                  ) : (
                                   <button
                                     type="button"
                                     onClick={() => togglePDGochar(i, j, k, pd)}
                                     aria-expanded={isPDSelected}
                                     aria-controls={isPDSelected ? `pd-gochar-${i}-${j}-${k}` : undefined}
                                     aria-label={`View Gochar for ${pdLabel}`}
-                                    className={`w-full rounded px-3 py-1.5 text-left text-[10px] transition-colors hover:bg-gray-700/40 focus:outline-none focus:ring-2 focus:ring-brand-500 ${isPDSelected ? 'bg-brand-900/30' : ''}`}
+                                    className={`w-full rounded px-2 sm:px-3 py-1.5 text-left text-[10px] transition-colors hover:bg-gray-700/40 focus:outline-none focus:ring-2 focus:ring-brand-500 ${isPDSelected ? 'bg-brand-900/30' : ''}`}
                                   >
-                                    <span className="flex items-center justify-between gap-3">
+                                    <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                                       <span className="flex items-center gap-2">
                                         <span>{pdLabel}</span>
                                         {isCurrentPD && (
@@ -316,22 +331,23 @@ export default function DashaTimeline({
                                         )}
                                       </span>
                                       <span className="flex items-center gap-3 whitespace-nowrap">
-                                        <span>{formatDateShort(pd.start)} → {formatDateShort(pd.end)}</span>
+                                        <span>{formatDay(pd.start)} → {formatDay(pd.end)}</span>
                                         <span className="font-medium text-brand-300">{isPDSelected ? 'Hide Gochar' : 'View Gochar'}</span>
                                       </span>
                                     </span>
                                   </button>
+                                  )}
 
                                   {isPDSelected && (
                                     <section
                                       id={`pd-gochar-${i}-${j}-${k}`}
-                                      className="mx-3 mb-2 mt-1 space-y-3 rounded border border-gray-700 bg-gray-900/40 p-3 text-xs text-gray-300"
+                                      className="mx-0 sm:mx-3 mb-2 mt-1 space-y-3 rounded border border-gray-700 bg-gray-900/40 p-2 sm:p-3 text-xs text-gray-300"
                                       aria-label={`Gochar for ${pdLabel}`}
                                     >
                                       <div>
                                         <h4 className="font-medium text-ink">{pdLabel} Gochar</h4>
                                         <p className="mt-1 text-gray-400">
-                                          Exact UTC range: <code className="text-gray-200">{pd.start}</code> → <code className="text-gray-200">{pd.end}</code>
+                                          Exact range: <time className="text-gray-200" dateTime={pd.start}>{formatUtcInstant(pd.start)}</time> → <time className="text-gray-200" dateTime={pd.end}>{formatUtcInstant(pd.end)}</time>
                                         </p>
                                       </div>
                                       <label className="flex items-start gap-2 text-gray-300" htmlFor={`pd-gochar-moon-${i}-${j}-${k}`}>

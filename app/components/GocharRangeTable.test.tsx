@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ReactElement, ReactNode } from 'react'
 import GocharRangeTable, { formatGocharUtc } from './GocharRangeTable'
 import type { GocharRangeResult } from '@/lib/gocharRange'
+import { formatUtcInstant } from '@/lib/format-display'
 
 const RESULT: GocharRangeResult = {
   rangeStart: '2024-01-01T00:00:00.000Z',
@@ -47,7 +48,7 @@ describe('GocharRangeTable', () => {
     expect(text).toContain('Included grahas: Sun, Mars')
     expect(text).toContain('Moon: not included')
     expect(text).toContain('Every interval is UTC.')
-    expect(text).toContain(`Resolved UTC range: ${RESULT.rangeStart} → ${RESULT.rangeEnd}`)
+    expect(text).toContain(`Resolved range: ${formatUtcInstant(RESULT.rangeStart)} → ${formatUtcInstant(RESULT.rangeEnd)}`)
     expect(text).toContain('From (UTC)')
     expect(text).toContain('To (UTC)')
   })

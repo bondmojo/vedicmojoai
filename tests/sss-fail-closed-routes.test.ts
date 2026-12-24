@@ -149,6 +149,8 @@ describe('HTTP routes fail closed for SSS settings', () => {
     expect(body.charaDasha).toBeNull()
     expect(body.unsupportedFeatures).toEqual([
       expect.objectContaining({ feature: 'chara_dasha', code: 'PROFILE_TEMPORAL_CONVENTION_UNRESOLVED', calculationProfile: SSS }),
+      expect.objectContaining({ feature: 'varshaphal', code: 'PROFILE_TEMPORAL_CONVENTION_UNRESOLVED', calculationProfile: SSS }),
+      expect.objectContaining({ feature: 'gochar_range', code: 'PROFILE_FEATURE_UNSUPPORTED', calculationProfile: SSS }),
     ])
   })
 

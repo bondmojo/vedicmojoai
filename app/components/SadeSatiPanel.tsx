@@ -11,6 +11,7 @@
 
 import type { DegreeSadeSatiInfo, DegreeSadeSatiPeriod, SadeSatiInfo, SadeSatiPeriod } from '@/engine/compute/types'
 import { SADE_SATI_STYLE } from '@/lib/brandColors'
+import { formatDay } from '@/lib/format-display'
 import { SectionUnavailable } from './SectionUnavailable'
 import { guardSection, isPlainObject } from './sectionGuards'
 
@@ -39,16 +40,12 @@ function formatSpan(durationDays: number): string {
   return `${years}y ${days}d`
 }
 
-function fmtAsOf(iso: string): string {
-  return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
-}
-
 /** Text badge for a row's current/non-current state — a Non_Colour_Signal (R6.17, R6.18). */
 function CurrentBadge({ isCurrent }: { isCurrent: boolean }) {
   return (
     <span
       className={`text-[10px] px-1.5 py-0.5 rounded ${
-        isCurrent ? 'bg-indigo-600 text-white' : 'bg-gray-700 text-gray-400'
+        isCurrent ? 'bg-indigo-600 text-white' : 'bg-gray-700 text-gray-300'
       }`}
     >
       {isCurrent ? 'CURRENT' : 'Not current'}
@@ -60,8 +57,8 @@ function SignBasedRow({ period }: { period: SadeSatiPeriod }) {
   return (
     <div
       aria-current={period.isCurrent ? 'true' : undefined}
-      className={`px-4 py-3 flex items-center justify-between ${
-        period.isCurrent ? 'bg-indigo-50 dark:bg-indigo-900/20' : 'opacity-60'
+      className={`px-4 py-3 flex flex-wrap items-center justify-between gap-2 ${
+        period.isCurrent ? 'border-l-4 border-indigo-500 bg-indigo-50 dark:bg-indigo-900/20' : ''
       }`}
     >
       <div className="flex items-center gap-3">
@@ -90,7 +87,7 @@ function DegreeBasedRow({ period }: { period: DegreeSadeSatiPeriod }) {
   return (
     <div
       aria-current={period.isCurrent ? 'true' : undefined}
-      className={`px-4 py-3 ${period.isCurrent ? 'bg-indigo-50 dark:bg-indigo-900/20' : 'opacity-60'}`}
+      className={`px-4 py-3 ${period.isCurrent ? 'border-l-4 border-indigo-500 bg-indigo-50 dark:bg-indigo-900/20' : ''}`}
     >
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
@@ -109,7 +106,7 @@ function DegreeBasedRow({ period }: { period: DegreeSadeSatiPeriod }) {
         <p className="text-xs text-indigo-700 dark:text-indigo-400 mt-1">{period.completionPct}% elapsed</p>
       )}
       {!period.isCurrent && period.startsInDays !== undefined && (
-        <p className="text-xs text-gray-500 mt-1">starts in {Math.round(period.startsInDays)} days</p>
+        <p className="text-xs text-gray-500 mt-1">starts in {period.startsInDays >= 365 ? formatSpan(period.startsInDays) : `${Math.round(period.startsInDays)} days`}</p>
       )}
     </div>
   )
@@ -158,7 +155,7 @@ export default function SadeSatiPanel({ signBased, degreeBased, asOf, birthDate 
       : `Readings disagree: the degree-based reading reports Sade Sati running; the sign-based reading does not.`
 
   const asOfText = typeof asOf === 'string' && !Number.isNaN(new Date(asOf).getTime())
-    ? fmtAsOf(asOf)
+    ? formatDay(asOf)
     : null
 
   return (

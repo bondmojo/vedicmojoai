@@ -73,7 +73,7 @@ function Chip({ idBase, className, label, reason }: ChipProps) {
       </span>
       <span
         role="presentation"
-        className="invisible absolute left-1/2 top-full z-10 mt-1 w-64 -translate-x-1/2 rounded-md border border-border bg-popover px-2 py-1.5 text-left text-xs font-normal normal-case text-popover-foreground shadow-md peer-hover:visible peer-focus-visible:visible"
+        className="hidden absolute left-1/2 top-full z-10 mt-1 w-64 -translate-x-1/2 rounded-md border border-border bg-popover px-2 py-1.5 text-left text-xs font-normal normal-case text-popover-foreground shadow-md peer-hover:block peer-focus-visible:block"
       >
         {reason}
       </span>
@@ -87,7 +87,7 @@ const DIGNITY_CHIP_LABEL: Partial<Record<DignityLabel, string>> = {
   exalted: '⬆ Exalted',
   debilitated: '⬇ Debilitated',
   own: '◆ Own',
-  moolatrikona: '◆ MK',
+  moolatrikona: '◆ Moolatrikona',
   enemy: '↓ Enemy',
   great_enemy: '⬇ Gt.Enemy',
 }
@@ -97,8 +97,8 @@ const SKIPPED_DIGNITY_LABELS = new Set<DignityLabel>(['neutral', 'friend', 'grea
 
 function dignityChipClass(dignity: DignityLabel): string {
   return dignity === 'exalted' || dignity === 'own' || dignity === 'moolatrikona'
-    ? 'bg-favorable-muted text-favorable border-favorable/30'
-    : 'bg-unfavorable-muted text-unfavorable border-unfavorable/30'
+    ? 'bg-favorable-muted dark:bg-favorable-muted/40 text-favorable border-favorable/30'
+    : 'bg-unfavorable-muted dark:bg-unfavorable-muted/40 text-unfavorable border-unfavorable/30'
 }
 
 // ─── Vargottama chips ─────────────────────────────────────────────────
@@ -132,16 +132,22 @@ function combustionChipParts(entry: CombustionResult): string[] {
 
 function combustionChipClass(entry: CombustionResult): string {
   // Cazimi's favourable styling takes precedence over ordinary combust styling.
-  if (entry.combust && entry.cazimi) return 'bg-favorable-muted text-favorable border-favorable/30'
-  if (entry.combust || entry.moonStrictCombust) return 'bg-unfavorable-muted text-unfavorable border-unfavorable/30'
-  return 'bg-cautionary-muted text-cautionary border-cautionary/30'
+  if (entry.combust && entry.cazimi) return 'bg-favorable-muted dark:bg-favorable-muted/40 text-favorable border-favorable/30'
+  if (entry.combust || entry.moonStrictCombust) return 'bg-unfavorable-muted dark:bg-unfavorable-muted/40 text-unfavorable border-unfavorable/30'
+  return 'bg-cautionary-muted dark:bg-cautionary-muted/40 text-cautionary border-cautionary/30'
 }
 
-/** `"{deg}° of {threshold}°"` when both are finite, else the "separation unavailable" marker (R1.10). */
+/**
+ * `"{deg}° of {threshold}°"` when both are finite, else the "separation unavailable" marker (R1.10).
+ * A graha that is only near combust is outside the threshold, so "of" would read as a
+ * contradiction: it says where combustion starts instead.
+ */
 function combustionSeparationText(entry: CombustionResult): string {
-  return Number.isFinite(entry.degreeFromSun) && Number.isFinite(entry.threshold)
-    ? `${roundHalfAwayFromZero1(entry.degreeFromSun)}° of ${entry.threshold}°`
-    : 'separation unavailable'
+  if (!Number.isFinite(entry.degreeFromSun) || !Number.isFinite(entry.threshold)) return 'separation unavailable'
+  const degrees = roundHalfAwayFromZero1(entry.degreeFromSun)
+  return entry.nearCombust && !entry.combust && entry.moonStrictCombust !== true
+    ? `${degrees}° from the Sun (combust within ${entry.threshold}°)`
+    : `${degrees}° of ${entry.threshold}°`
 }
 
 // ─── Component ────────────────────────────────────────────────────────
@@ -205,7 +211,7 @@ export default function KeyDignitiesPanel({
               <span className={planetColorClass(p.planet)}>{p.planet}</span> {chipLabel}
             </>
           }
-          reason={reason?.text ?? `${p.planet}: ${dignity}.`}
+          reason={reason?.text ?? `${p.planet}: ${dignity.replace(/_/g, ' ')}.`}
         />
       )
     })
@@ -252,7 +258,7 @@ export default function KeyDignitiesPanel({
                   {parts.join(' · ')} · {separation}
                 </>
               }
-              reason={`${entry.planet}: ${parts.join(', ')} — separation from the Sun ${separation}.`}
+              reason={`${entry.planet}: ${parts.join(', ')} — separation ${separation}.`}
             />
           )
         })

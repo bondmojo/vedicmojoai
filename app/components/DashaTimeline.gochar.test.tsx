@@ -17,6 +17,7 @@ vi.mock('./useGocharRange', () => ({
 }))
 
 import DashaTimeline from './DashaTimeline'
+import { formatUtcInstant } from '@/lib/format-display'
 
 const REACT_INTERNALS = (React as unknown as {
   __SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED: {
@@ -153,8 +154,8 @@ describe('DashaTimeline — PD Gochar', () => {
 
     tree = harness.render()
     expect(findOne(tree, (element) => element.props['aria-label'] === 'Gochar for Saturn-Mercury-Sun').props.children).toBeTruthy()
-    expect(textOf(tree)).toContain(FIRST_PD.start)
-    expect(textOf(tree)).toContain(FIRST_PD.end)
+    expect(textOf(tree)).toContain(formatUtcInstant(FIRST_PD.start))
+    expect(textOf(tree)).toContain(formatUtcInstant(FIRST_PD.end))
     expect(findOne(tree, (element) => element.props.id === 'pd-gochar-moon-0-0-0').props.checked).toBe(false)
   })
 

@@ -77,9 +77,11 @@ export default function AccountPage() {
       (combination) => combination.planetaryModel === modelDraft && combination.ayanamsa === ayanamsaDraft,
     )?.canSaveCharts === false
 
+  // An unreadable stored choice must be replaceable even with the default selected.
   const systemChanged =
     system !== null &&
-    (modelDraft !== system.choice.planetaryModel || ayanamsaDraft !== system.choice.ayanamsa.id)
+    (system.storedValueInvalid === true ||
+      modelDraft !== system.choice.planetaryModel || ayanamsaDraft !== system.choice.ayanamsa.id)
 
   const handleSaveSystem = async () => {
     setSystemBusy(true)
