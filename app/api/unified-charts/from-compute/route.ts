@@ -14,8 +14,21 @@ import { z } from 'zod'
 import { Prisma } from '@prisma/client'
 import { createUnifiedChartFromBirthData } from '@/lib/unified-chart-create'
 import { resolveRequestUser } from '@/lib/auth'
+import { PLACE_KINDS } from '@/lib/place-form'
+import type { PlaceKind } from '@/lib/places-normalize'
+import {
+  CalculationProfilePersistenceUnavailableError,
+  CalculationProfileUnavailableError,
+} from '@/engine/compute/profiles'
 
 // ─── Input Validation ───────────────────────────────────────────────
+
+/**
+ * The settlement kinds, from the same list the picker and the client validator
+ * use (`PLACE_KINDS`, derived from `KIND_RANK`), so a new kind cannot be
+ * searchable yet rejected here.
+ */
+const PLACE_KIND_ENUM = [...PLACE_KINDS] as [PlaceKind, ...PlaceKind[]]
 
 /**
  * Display metadata resolved by PlacePicker. Coordinates deliberately do not
@@ -25,7 +38,7 @@ const BirthPlaceSchema = z
   .object({
     id: z.string().uuid(),
     name: z.string().trim().min(1),
-    kind: z.enum(['city', 'town', 'village', 'hamlet']),
+    kind: z.enum(PLACE_KIND_ENUM),
     state: z.string().trim().min(1),
     district: z.string().trim().min(1),
     county: z.string().trim().min(1).nullable(),
@@ -41,7 +54,7 @@ const ComputeInputSchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD format'),
   time: z
     .string()
-    .regex(/^\d{2}:\d{2}(:\d{2})?$/, 'Time must be HH:MM or HH:MM:SS format'),
+    .regex(/^\d{2}:\d{2}(:\d{2}(?:\.\d{1,6})?)?$/, 'Time must be HH:MM, HH:MM:SS, or HH:MM:SS.s format'),
   timezone: z
     .number()
     .min(-12)
@@ -60,6 +73,7 @@ const ComputeInputSchema = z.object({
     .enum(['precise', 'jhora'])
     .optional()
     .default('precise'),
+  calculationProfile: z.enum(['drik_lahiri_v1', 'surya_siddhanta_makaranda_v1']).optional(),
 })
 
 // ─── Route Handler ──────────────────────────────────────────────────
@@ -129,6 +143,15 @@ export async function POST(request: NextRequest) {
       { status: 201 }
     )
   } catch (error) {
+    if (
+      error instanceof CalculationProfileUnavailableError ||
+      error instanceof CalculationProfilePersistenceUnavailableError
+    ) {
+      return NextResponse.json(
+        { error: error.message, code: error.code, calculationProfile: error.calculationProfile },
+        { status: 422 }
+      )
+    }
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === 'P2025'

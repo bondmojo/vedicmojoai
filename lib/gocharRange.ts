@@ -86,7 +86,8 @@ export interface GocharApiResponse extends GocharRangeResult {
   dateFrom: string
   /** Normalized UTC exclusive end bound. */
   dateTo: string
-  ayanamsa: 'Lahiri'
+  /** Ayanamsa label derived from the calculation settings (e.g. 'Lahiri'). */
+  ayanamsa: string
 }
 
 // ─── Constants ─────────────────────────────────────────────────────────────

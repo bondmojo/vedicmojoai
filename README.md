@@ -48,7 +48,7 @@ Wave 4 produces a formatted HTML report you can read directly in the browser.
 
 ## Prerequisites
 
-- [Node.js 20+](https://nodejs.org/)
+- [Node.js 24](https://nodejs.org/) (pinned by `.nvmrc`)
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/) (for the database)
 - An **Anthropic API key** — [get one here](https://console.anthropic.com/)
 

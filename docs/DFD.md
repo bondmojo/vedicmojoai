@@ -358,8 +358,8 @@ Data Stores:
   D13: McpApiToken     — per-user MCP credentials (tokenHash, label, lastUsedAt, revokedAt)
   D14: OAuthClient / OAuthAuthorizationCode / OAuthAccessToken / OAuthRefreshToken
                        — MCP OAuth 2.1 authorization server (P11-OAuth); all secrets hashed at rest
-  D15: CompatibilityMatch — persisted Ashtakoota + Mangal Dosha result (gunaScore, verdict, result JSONB,
-                       tablesVersion, brideChartId/groomChartId → D7)
+  D15: CompatibilityMatch — persisted Ashtakoota + Mangal Dosha result (gunaScore, verdict, result JSONB
+                       carrying engineVersion, tablesVersion, brideChartId/groomChartId → D7)
   FS: reports/       — legacy/local HTML/Markdown report files on disk (best-effort)
 ```
 
@@ -664,7 +664,7 @@ astronomical chart computation from birth data.
 ```
 PRACTITIONER
      │
-     │ Birth data (date, time, timezone, latitude, longitude, sunriseMode)
+     │ Birth data (date, time, timezone, latitude, longitude, sunriseMode, calculationProfile)
      │ POST /api/compute
      ▼
 ┌───────────────────────────────┐
@@ -673,7 +673,13 @@ PRACTITIONER
 │  (engine/compute/index.ts)    │
 │                               │
 │  computeFullChart()           │
-│  • Swiss Ephemeris calls      │
+│  • Resolve settings (preset + │
+│    sunriseMode, supported list)│
+│  • Bind planetary model to the │
+│    birth place (Drik or SSS)   │
+│  • SSS: model-owned sunrise/   │
+│    sunset events + sunrise-    │
+│    Points.ts; no Swiss call    │
 │  • Planetary positions (D1)   │
 │  • Divisional charts          │
 │    (D1–D60: D1,D2,D3,D4,D5,   │
@@ -692,8 +698,13 @@ PRACTITIONER
 │    via moon.longitude → 7th   │
 │    arg to computeTransits)    │
 │                               │
-│  computeVimshottari()         │
-│  • Full dasha tree            │
+│  computeVimshottariForSettings│
+│  • Full dasha tree; year basis│
+│    from settings (Drik 365.2425│
+│    d; SSS true sidereal years) │
+│  • Chara Dasha only if the    │
+│    model supports it (else an │
+│    unsupportedFeatures entry) │
 └──────────────┬────────────────┘
                │ ComputedChart + DashaTree (JSON)
                │
@@ -709,9 +720,13 @@ PRACTITIONER
 ### Data flows within Compute engine (P8.1):
 
 ```
-BirthInput
+BirthInput + calculationProfile
     │
-    ├─► Swiss Ephemeris (swisseph-v2) → Julian Day, Ayanamsa
+    ├─► resolveCalculationSettings() → settings (validated against the supported list)
+    ├─► bindAstronomy(settings, birth observer) → BoundAstronomy
+    │     ├─► Drik/Lahiri: Swiss Ephemeris (swisseph-v2) → Julian Day, Ayanamsa
+    │     └─► SSS/Makaranda: pure TS memo §1–§8 → Julian Day, day counts, SSS ayanamsa
+    │           └─► dayEvents(): §11.1 sunrise/sunset search → sunrisePoints.ts
     │
     ├─► computeAscendant()           → Lagna longitude, sign
     │
@@ -772,9 +787,18 @@ PRACTITIONER (Varshaphal tab: birth data + varshaYear)
 │  • computeFullChart(annual)     → annual    │
 │    chart (planets, Varsha Lagna, vargas,    │
 │    Shadbala, …)                             │
+│  • computeTransits(natal Moon + Lagna, at   │
+│    Varsha Pravesh) → replaces the annual    │
+│    chart's transits / Sade Sati             │
 │  • computeMuntha()  (+1 sign/year)          │
 │  • computePanchavargeeyaBala()  (7 planets) │
-│  • computeVarshesha() (5 candidates → lord) │
+│  • computeVarshesha() (5 candidates →       │
+│    Lagna-aspect filter via                  │
+│    getTajikaSignAspect() → strongest)       │
+│  • next Varsha Pravesh → year window;       │
+│    computeVimshottari(natal Moon) →         │
+│    sliceNatalVimshottari(); and             │
+│    computeMuddaDasha() → dashas             │
 └──────────────┬──────────────────────────────┘
                │ VarshaphalResult (JSON)
                ▼
@@ -1200,6 +1224,8 @@ PRACTITIONER
 │    limitations             │
 │  stamped: tablesVersion    │
 │  (MATCHMAKING_TABLES_      │
+│   VERSION) + engineVersion │
+│  (MATCHMAKING_ENGINE_      │
 │   VERSION)                 │
 └──────────────┬─────────────┘
                │ MatchResult JSON
@@ -1249,7 +1275,7 @@ DELETE /api/matchmaking/[id]: plain delete, no dependents ──► D15
 | `Markdown report` | TEXT (primary) + optional file | ~20–100KB | renderer.ts | PipelineRun.reportMarkdown, browser; FS fallback |
 | `conversation_history` | JSON array | ~2KB/turn | RunMessage table | Verification Agent |
 | `ComputedChart` | JSON (JSONB) | ~80–120KB | computeFullChart() | SavedChart.chartData, UnifiedChart domains, /compute UI |
-| `DashaTree` (serialized) | JSON (JSONB) | ~5KB | computeVimshottari() | SavedChart.dashaTree, UnifiedChart.dashaTree, /compute UI |
+| `DashaTree` (serialized) | JSON (JSONB) | ~5KB | computeVimshottari() — birth MD's ADs/PDs clipped from the full-length MD; stored rows corrected by `db:backfill-birth-md` | SavedChart.dashaTree, UnifiedChart.dashaTree, /compute UI |
 | `UnifiedChart` (domain columns) | JSONB per domain | ~80–120KB total | chart-mapper.ts | Unified chart UI, AI Analysis (`wave1_delta` on compute path) |
 | `shadbala` / `relationships` / `jaimini` / `bhavaBala` | JSON (JSONB) | ~4–15KB each | engine/compute deterministic modules | UnifiedChart columns, Wave 2 agents (compute path 1C/1D substitute) |
 | `TransitAnalysis.sadeSatiByDegree` | JSON (nested) | ~2KB | computeDegreeSadeSati() via computeTransits(…, moon.longitude) | UnifiedChart.transits (Json), SadeSatiPanel UI. Not passed to transitOverlay.ts |

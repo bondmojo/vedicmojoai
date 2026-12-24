@@ -1,12 +1,23 @@
 # VedicMojoAI — High Level Design (HLD)
 
-**Version:** 1.10
-**Last updated:** 2026-08-27
+**Version:** 1.11
+**Last updated:** 2026-10-28
 **Status:** Draft
 
 > **Maintenance rule:** Any change to architecture, data flow, routes, pages, or the
 > engine must be reflected here **and** in the AI Skills (`.kiro/skills/`), ERD, and DFD
 > in the same change. See `Agents.md → Documentation Maintenance`.
+
+## What changed in v1.11
+
+- **Fix: birth Mahadasha sub-periods**
+  (`.kiro/specs/vimshottari-birth-mahadasha/`). `computeVimshottari` now lays the
+  first MD's antardashas and pratyantardashas out over the full-length MD, which
+  began before birth, and clips them at birth (Parashara, JHora). Previously all
+  nine ADs were squeezed into the balance, starting with the MD lord. MD dates,
+  `balance_years` and MDs 2–9 are unchanged; integrity check 2 now also checks AD
+  contiguity. New backfill `npm run db:backfill-birth-md` for stored trees. See
+  §3.5.
 
 ## What changed in v1.10
 
@@ -193,6 +204,7 @@ The system now organizes around three practitioner-facing features.
   calls use lenient JSON parsing with one retry.
 - Backfill: `npm run db:backfill-pd` fills missing Pratyantardashas into charts
   computed before full-PD storage (`scripts/backfill-pratyantardashas.ts`).
+  `npm run db:backfill-birth-md` corrects the birth MD's ADs/PDs (§3.5).
 
 1. **Generate Chart** — deterministic Swiss Ephemeris computation. Two ingestion
    paths land in a single `UnifiedChart` store: `from-compute` (birth data) and
@@ -328,7 +340,7 @@ pipeline engine, and report renderer all in one project, one language, one deplo
 | Route | Method | Purpose |
 |---|---|---|
 | `/api/compute` | POST, GET | Compute a full Vedic chart from birth data (stateless) |
-| `/api/compute/varshaphal` | POST, GET | Compute a Tajika Varshaphal (annual solar-return chart) for a given year (stateless): Varsha Pravesh, annual chart, Muntha, Panchavargeeya Bala, Varshesha |
+| `/api/compute/varshaphal` | POST, GET | Compute a Tajika Varshaphal (annual solar-return chart) for a given year (stateless): Varsha Pravesh, annual chart, Muntha, Panchavargeeya Bala, Varshesha, natal Vimshottari through the year + Mudda dasha |
 | `/api/places` | GET | Authenticated, read-only offline Indian-settlement search over shared `Place` reference data. Validates query parameters, skips queries whose whole normalized text is under three characters without a DB query, then ranks six tiers — the full phrase (exact → prefix → substring, unnarrowed) ahead of the leading name token with administrative-token narrowing (exact → prefix → substring) — with deterministic kind/state ordering, deduplicates OSM duplicates, and excludes hamlets by default (opt-in). Token tiers are skipped when there is nothing to narrow with. Returns display metadata plus numeric coordinates; it never geocodes or mutates data. |
 | `/api/gochar` | POST | Authenticated, deterministic, read-only Lahiri Gochar range. Resolves natal Moon/Lagna signs from a saved chart's scalar longitudes or unsaved birth data, then returns UTC whole-sign occupancy intervals; Moon is opt-in. The home Transits Gochar section and Vimshottari PD expansion send the birth-data snapshot captured with the chart on screen, so later form edits cannot create a wrong-chart request. PD requests preserve the dasha tree's exact ISO UTC bounds. |
 | `/api/unified-charts` | GET | List unified charts (filters: `search`, `lagna`, `source`) + run counts |
@@ -366,15 +378,28 @@ pipeline engine, and report renderer all in one project, one language, one deplo
 engine/
 ├── constants.ts          # YEAR_DAYS=365.2425, nakshatra map, dasha years, domain→agent map
 ├── pre_analysis.ts       # 11 deterministic rules → alerts[]
-├── computeVimshottari.ts # Moon longitude → full DashaTree (MD/AD/PD + dates)
+├── computeVimshottari.ts # Moon longitude → full DashaTree (MD/AD/PD + dates; birth MD clipped from full length)
 ├── planner.ts            # query types[] → ordered agent execution plan
 ├── orchestrator.ts       # fan-out execution, DB writes, SSE emission
 ├── llm.ts                # Vercel AI SDK wrapper — provider/model swappable
 ├── chartSummary.ts       # ChartInputV1 + DashaTree → compact ~2KB summary string
 ├── renderer.ts           # synthesis JSON → HTML report file
-├── compute/              # deterministic Swiss Ephemeris engine (no LLM)
+├── compute/              # profile-aware deterministic astronomy + derived engine (no LLM)
 │   ├── index.ts           # computeFullChart() — orchestrates all modules below
-│   ├── planets.ts         # planet longitudes, signs, houses
+│   ├── profiles.ts        # settings axes, presets, supported-combination list, typed errors, settings-derived labels
+│   ├── astronomy/         # PlanetaryModel.bind(settings, observer) → BoundAstronomy + capabilities; assertFeatureSupported()
+│   │   ├── drikLahiri.ts  #   extracted Swiss/Lahiri path (bit-identical Drik model)
+│   │   ├── sssModel.ts    #   standalone Sri Surya Siddhanta model (pure TS, observer-bound)
+│   │   ├── suryaSiddhantaMakaranda.ts # memo §2–§8 formulas with every intermediate
+│   │   ├── julianDay.ts   #   memo §1 julday/revjul (no native call)
+│   │   ├── eventSearch.ts #   JHora bracket search (memo §9, §11.1)
+│   │   ├── sssEvents.ts   #   SSS sunrise/sunset events (memo §11.1)
+│   │   └── trueSiderealSolarYear.ts # JHora year type 3 (memo §9)
+│   ├── sunrise.ts          # Drik external sunrise instant seam (Swiss rise or 06:00)
+│   ├── sunrisePoints.ts   # model-neutral special lagnas, Pranapada, Gulika/Mandi, Bhrigu Bindu (memo §11.2; SSS)
+│   ├── vimshottariCalendar.ts # Vimshottari year basis → strategy (YEAR_DAYS only for gregorian_mean)
+│   ├── zodiac.ts          # pure sign/longitude helpers (no native module)
+│   ├── planets.ts         # compatibility façade for legacy Drik helper imports
 │   ├── nakshatras.ts      # nakshatra, pada, sub-lord
 │   ├── dignity.ts         # MOOLATRIKONA_RANGES (degree-aware D1 rule), getVargaDignityLabel (optional degreeInSign param), getVargaDignityReason() — consumed by divisional.ts, yogas.ts, scoring.ts, UI KeyDignitiesPanel
 │   ├── divisional.ts      # divisional charts incl. D2, D3, D12 (new) + D4/D7/D9/D10/D30
@@ -392,6 +417,8 @@ engine/
 │   ├── bhavaBala.ts       # NEW — Bhavadhipati / Bhava Dig / Bhava Drishti bala
 │   ├── yogas.ts           # NEW — deterministic named-yoga catalogue (Mahapurusha, Raja/DKA, Dhana, Viparita, Neechabhanga, lunar, Gaja Kesari, Budha-Aditya, Parivartana, Kartari)
 │   ├── varshaphal.ts      # NEW — Tajika annual solar-return chart (on-demand; reuses computeFullChart)
+│   ├── tajikaAspects.ts   # NEW — sign-based Tajika aspects (Phase 1); Varshesha's Varsha Lagna aspect check
+│   ├── varshaphalDashas.ts # NEW — Varsha-year dashas: natal Vimshottari MD/AD/PD slice + Tajika Mudda dasha
 │   ├── matchmakingTables.ts # NEW — static Ashtakoota reference tables (nakshatra/rashi attributes, 5 scoring matrices), hand-transcribed + oracle-verified (docs/computation_matchmaking.md)
 │   └── matchmaking.ts     # NEW — pure, never-throwing Ashtakoota (computeAshtakootaMatch) + Mangal Dosha (computeMangalDosha) + composition (computeMatch)
 └── waves/
@@ -400,6 +427,43 @@ engine/
     ├── wave3.ts           # parallel, planner-selected: 3A–3D
     └── wave4.ts           # sequential: 4X → 4A → 4B → 4C
 ```
+
+**Calculation settings (SSS Tasks 3.0–5, 2026-11-23).** A chart's calculation
+is a settings record of independent axes; presets (`drik_lahiri_v1`,
+`surya_siddhanta_makaranda_v1`) are named records on an explicit supported list.
+`computeFullChart` resolves the settings and binds the planetary model to the
+birth place once; transits, Gochar and the Vimshottari year search use the same
+binding. Routes call `assertFeatureSupported(settings, feature)` before
+computing: unsupported → HTTP 422 (`lib/calculation-errors.ts`) with
+`PROFILE_TEMPORAL_CONVENTION_UNRESOLVED` (Chara Dasha, Varshaphal) or
+`PROFILE_FEATURE_UNSUPPORTED` (Gochar range, timeline, Duration Analysis for
+SSS). `POST /api/compute` returns such a sub-feature as `null` plus an
+`unsupportedFeatures` entry; MCP tools turn either into a structured
+`unsupported` result. Saved charts resolve settings via `lib/chart-settings.ts`
+(legacy rows → Drik). See `docs/computation_sss_makaranda.md`.
+
+**Nakshatra boundaries (`compute/nakshatras.ts`):** the exported
+`locateInNakshatra()` is the engine's only nakshatra arithmetic.
+`computeVimshottari` (birth nakshatra and balance), matchmaking's
+`computeBoundaryRisk` (via `distanceToNakshatraBoundary()`) and the Sree Lagna
+take their position from it. The nakshatra index and the fraction of it traversed
+both come from one quotient, `q = lon / NAKSHATRA_SPAN_DEG` (`index = floor(q)`,
+`fraction = q − index`, exact and always in [0, 1)). Pada and sub-lord are decided
+by one exact comparison against their cut points, which are whole numbers of dasha
+years from 0° Ashwini (9 per degree): `9 × lon ≥ years`, computed with TwoSum.
+So the two always agree where they share a cut, at pada 3 of Mars- and Mercury-led
+nakshatras. `normalizeLongitude()` leaves an in-range longitude untouched. A
+longitude exactly on a boundary (e.g. 40°, reachable from the 4-decimal
+`moonLongitude`/`lagnaLongitude`) is pada 1 of the new nakshatra with its own lord
+as sub-lord. A boundary a 4-decimal value can hit exactly is always a whole degree;
+the tests check every 4-decimal longitude within 0.005° of each whole degree and
+each nakshatra boundary against an exact integer oracle, and every double within
+64 ulps of every cut against a BigInt oracle. Taking the position from `lon % span`
+instead read 40° as Rohini pada 4, because `NAKSHATRA_SPAN_DEG` rounds up. The
+`normLong` helpers in `upagrahas.ts`, `gochar.ts`, `specialLagnas.ts` and
+`transits.ts` still use the lossy `((lon % 360) + 360) % 360`: they do no
+nakshatra arithmetic, and switching them would change emitted longitudes in their
+last bits (`.kiro/specs/nakshatra-shared-locator/design.md`).
 
 **Duration Analysis engine** (separate from the wave pipeline):
 
@@ -444,7 +508,7 @@ Both are stored in `Wave1Cache` and injected into agent contexts via `chart_summ
 Pure TypeScript function. No LLM, no external dependencies.
 
 ```
-Input:  moonLongitudeDeg: number   (0–360, sidereal)
+Input:  moonLongitudeDeg: number   ([0, 360], sidereal; 360 reads as 0°)
         birthDatetime: Date
 
 Output: DashaTree {
@@ -454,10 +518,10 @@ Output: DashaTree {
 
 MahaDasha {
   lord: Planet
-  start: Date
+  start: Date                      // birth, for the first (birth) MD
   end: Date
-  duration_days: number
-  antardashas: AnterDasha[]        // 9 sub-periods
+  duration_days: number            // the balance, for the birth MD
+  antardashas: AntarDasha[]        // 9 sub-periods (1–9 for the birth MD)
 }
 
 AntarDasha {
@@ -465,14 +529,38 @@ AntarDasha {
   start: Date
   end: Date
   duration_days: number
-  pratyantardashas?: PratyanDasha[] // populated for current + next MD only
+  pratyantardashas: PratyanDasha[] // all 9 MDs (full PD storage)
 }
 ```
 
+**Birth nakshatra and balance:** `computeVimshottari` takes the nakshatra index
+and the fraction the Moon has traversed from `locateInNakshatra()`
+(`compute/nakshatras.ts`), both from one quotient, and
+`balance_years = (1 − fraction) × lord years`. A Moon exactly on a boundary
+(e.g. 40°, reachable from the 4-decimal `UnifiedChart.moonLongitude`) starts the
+new nakshatra: a full MD of its lord. Taking the fraction from `lon % span`
+instead gave ~0 there, because `NAKSHATRA_SPAN_DEG` rounds up. The input check
+accepts [0, 360] and rejects anything else, NaN included (`DashaIntegrityError`).
+360 is accepted because `Decimal(8,4)` rounds a Moon in [359.99995°, 360°) up to
+360.0000; the locator reads it as 0°, the start of Ashwini.
+
+**Birth MD sub-periods** (`.kiro/specs/vimshottari-birth-mahadasha/`): the birth
+MD is the tail of a full-length MD that began before birth, at
+`birth − (full − balance)`. `computeBirthMahadashaAntardashas()` lays its ADs and
+PDs out over the full MD and clips them to [birth, birth + balance], dropping
+those that ended before birth (Parashara, JHora). So the AD/PD running at birth
+follows from the Moon's elapsed fraction of its nakshatra, and the birth MD can
+have fewer than 9 ADs. `balance_years`, MD dates and MDs 2–9 are unchanged.
+Stored trees are corrected with `npm run db:backfill-birth-md`
+(`scripts/backfill-birth-mahadasha.ts`, idempotent, rebuilds only
+`mahadashas[0].antardashas` from the stored birth MD).
+
 Year constant: `YEAR_DAYS = 365.2425` defined once in `constants.ts`.
 
-Self-verification: sum of all MD duration_days must equal `120 × 365.2425 ± 1`.
-If check fails → `DashaIntegrityError` thrown before any LLM agent runs.
+Self-verification: MDs are contiguous; each MD's ADs run contiguously from the MD
+start and sum to its `duration_days` (the balance, for the birth MD); and the MDs
+sum to `balance + (120 − birth-lord years)` years, ± 1 day.
+If a check fails → `DashaIntegrityError` thrown before any LLM agent runs.
 
 ### 3.6 Planner (`planner.ts`)
 
@@ -664,6 +752,24 @@ Net-new — the repo had zero auth infrastructure before this. **Auth.js
   a non-production `MCP_DEV_USER_EMAIL` fallback exists only when **no**
   token header is sent at all (an invalid/revoked token never falls through
   to it).
+- Default calculation system: `GET`/`PUT /api/account/calculation-system`
+  (`resolveRequestUser`) reads and saves `User.defaultCalculationSystem`.
+  - `/account` shows it as two selectors, planetary model and ayanamsa. An
+    ayanamsa that has no supported combination with the chosen model is
+    disabled. The option lists come from the presets, so a newly admitted
+    combination appears without UI changes.
+  - The Chart Computation page (`/`) sends the matching preset as
+    `calculationProfile` and shows which system it is using. A loaded saved
+    chart is always recomputed in its own stored system.
+  - A system whose charts cannot be saved yet (SSS until spec Task 6) is
+    view-only: Save Chart and Run AI Analysis are disabled with a note.
+  - Validation is shared through `lib/calculation-system.ts`.
+  - Deployment opt-in (`lib/calculation-availability.ts`): planetary models
+    that need one (SSS: `ENABLE_SSS_CALCULATION`, default off, independent of
+    `NODE_ENV`) are left out of the options, a stored choice of one reads back
+    as the default with `storedValueInvalid`, and `PUT`, `POST /api/compute`,
+    `/api/compute/varshaphal` and `/api/gochar` answer 400 naming the
+    `planetaryModel` axis.
 - `lib/rateLimit.ts` — minimal in-memory sliding-window limiter applied to
   the auth routes; explicitly does not survive a restart or work across
   multiple instances (fine at this app's single-instance scale, flagged
@@ -1095,7 +1201,8 @@ loader takes `--dir` (or `PLACES_DATA_DIR`), optional `--kinds`, and explicit
 `--truncate` for corrections. It reports load/skip counts, validates OSM identity
 and coordinate ranges, and remains idempotent through the `Place` natural key plus
 `skipDuplicates`; a normal re-run does not rewrite existing rows. `--truncate` empties
-the table with `TRUNCATE` rather than a quarter-million-row delete, and a successful
+the table with `TRUNCATE` rather than a quarter-million-row delete, in one transaction
+with the reload so a failed run rolls back to the previous rows, and a successful
 load ends with `ANALYZE` so the planner does not spend the first minutes after ingestion
 costing searches against statistics for an empty table. Those two statements are the
 only raw SQL outside `prisma/migrations/` — both maintenance DDL, both fixed strings
@@ -1325,13 +1432,14 @@ PRACTITIONER
 │    mangalDoshaCompatibility, boundaryRisk,       │
 │    limitations                                  │
 └──────────────────┬──────────────────────────────┘
-                   │ MatchResult, stamped with tablesVersion
+                   │ MatchResult, stamped with tablesVersion + engineVersion
                    ▼
               CompatibilityMatch row (POST only — /preview computes and
               returns the same MatchResult without persisting)
                    │
                    ▼
-        PRACTITIONER (`/matchmaking/[id]` renders the persisted result verbatim)
+        PRACTITIONER (`/matchmaking/[id]` renders the persisted result verbatim,
+                      flagged stale when either stamp is missing or not current)
 ```
 
 - **Role-awareness is structural.** `brideChartId`/`groomChartId` (distinct

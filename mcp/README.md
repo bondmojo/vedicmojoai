@@ -26,13 +26,23 @@ Claude Desktop ──stdio──▶ this server ──HTTP──▶ Next.js app 
     Moon opt-in), `get_timeline_periods` (scored MD/AD/PD "trigger points")
   - Timeline data: `get_domain_dataset` (domain-scoped data + timeline)
   - Matchmaking: `compute_match` (Ashtakoota/Guna Milan + Mangal Dosha for two
-    saved charts — read-only preview, never persists a `CompatibilityMatch`)
+    saved charts — read-only preview, never persists a `CompatibilityMatch`;
+    returns `tablesVersion` and `engineVersion`)
   - Knowledge: `list_knowledge`, `get_domain_knowledge`, `get_framework`
   - Existing reports (read-only): `list_reports`, `get_report`,
     `list_duration_analyses`, `get_duration_analysis`
 - **Resources** — the 6 canonical domain rubrics: `knowledge://domains/{career|health|wealth|marriage|property|cashflow}`
 - **Prompts** — `analyze_career` / `_health` / `_wealth` / `_marriage` /
   `_property` / `_cashflow`, `duration_timeline`, `analyze_full_chart`
+
+**Calculation systems.** Birth-data tools accept `calculationProfile`
+(`drik_lahiri_v1` default, or `surya_siddhanta_makaranda_v1`). When the chosen
+system does not support a feature (SSS: Chara Dasha, Varshaphal, Gochar range,
+timeline), the tool returns a structured result
+`{ "unsupported": true, "code": "PROFILE_…", "feature": "…" }` instead of an
+error, and never a Drik value. Where the deployment has not enabled SSS
+(`ENABLE_SSS_CALCULATION`), the routes answer 400 and the tools report that
+error. See `docs/computation_sss_makaranda.md`.
 
 ## How the analysis loop works (no API cost)
 

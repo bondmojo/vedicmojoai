@@ -54,7 +54,10 @@ input. Neither of these is a query:
   immediately before the loader inserts 272,499 fresh rows into that bloated
   heap. Prisma exposes no truncate API. `place` has no inbound foreign keys, so
   no `CASCADE` is used — a future FK should make this fail loudly rather than
-  cascade through user data.
+  cascade through user data. It runs inside a `prisma.$transaction` with the
+  reload (TRUNCATE is transactional in Postgres), so a failed run rolls back to
+  the previous rows; its ACCESS EXCLUSIVE lock makes searches wait for the
+  commit instead of reading a half-loaded table.
 - `ANALYZE` is maintenance DDL: it touches no rows and returns nothing.
   `createMany` does not update `pg_statistic`, so until autovacuum's analyze
   worker catches up the planner costs searches against statistics for an empty
@@ -135,6 +138,15 @@ is still null — idempotent, validates/normalizes through `chart-mapper.ts`'s
 exported `toGender` (never writes an unrecognized value), mirrors
 `prisma/backfill-owner.ts`'s one-off-migration shape.
 
+**Dasha-tree backfills** (`dasha_tree` JSONB, compute path only):
+`npm run db:backfill-pd` (`scripts/backfill-pratyantardashas.ts`) fills PDs
+missing from charts stored before full-PD storage; `npm run db:backfill-birth-md`
+(`scripts/backfill-birth-mahadasha.ts`, `-- --dry-run` to preview) rebuilds the
+birth MD's ADs/PDs from the stored birth MD (never from the 4-decimal
+`moon_longitude`) — `.kiro/specs/vimshottari-birth-mahadasha/`. Both are
+idempotent and order-independent, and compare JSONB values field by field
+(JSONB does not keep key order).
+
 ## CompatibilityMatch (Marriage Matchmaking)
 
 `compatibility_match` persists an Ashtakoota (Guna Milan) + Mangal Dosha
@@ -157,7 +169,9 @@ inferred from `unified_chart.gender`.
   created_at DESC` query.
 - **No unique constraint on `(bride_chart_id, groom_chart_id)`** — deliberate:
   a practitioner may legitimately re-score the same pair after
-  `MATCHMAKING_TABLES_VERSION` bumps.
+  `MATCHMAKING_TABLES_VERSION` or `MATCHMAKING_ENGINE_VERSION` bumps. The
+  engine stamp has no column: it lives in `result.engineVersion` and is absent
+  on rows saved before it existed.
 - **Cascade**: no automatic FK cascade in Prisma, so
   `DELETE /api/unified-charts/[id]` explicitly
   `compatibility_match.deleteMany`s rows referencing the chart as bride *or*

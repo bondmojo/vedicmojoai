@@ -41,11 +41,21 @@ import {
   LATITUDE_MIN,
   LONGITUDE_MAX,
   LONGITUDE_MIN,
+  PLACE_TIMEZONE,
   persistedPlaceFromSelection,
+  placeTimezoneNotice,
   validateBirthLocation,
   type PersistedBirthPlace,
 } from '@/lib/place-form'
 import type { BirthInput } from '@/engine/compute/types'
+import {
+  DEFAULT_CALCULATION_PROFILE_ID,
+  describeCalculationSettings,
+  isCalculationProfileId,
+  resolveCalculationProfile,
+  type CalculationPresetId,
+} from '@/engine/compute/profiles'
+import { presetCanBeSaved } from '@/lib/calculation-system'
 
 type Tab = 'summary' | 'grahas' | 'charts' | 'ashtakavarga' | 'yogas' | 'dasha' | 'charadasha' | 'transits' | 'pinda' | 'varshaphal'
 
@@ -97,8 +107,17 @@ interface ComputeForm {
   sunriseMode: 'precise' | 'jhora'
 }
 
-/** Birth context must stay paired with the chart result that it produced. */
-function birthInputFromForm(form: ComputeForm): BirthInput {
+/**
+ * Birth context must stay paired with the chart result that it produced. It
+ * carries the calculation system, so Gochar and Varshaphal requests made from
+ * the result use the same system as the chart. A sunrise mode the preset does
+ * not accept (SSS has its own sunrise rule) is sent as its default, 'precise'.
+ */
+function birthInputFromForm(
+  form: ComputeForm,
+  calculationProfile: CalculationPresetId = DEFAULT_CALCULATION_PROFILE_ID,
+): BirthInput {
+  const preset = resolveCalculationProfile(calculationProfile)
   return {
     name: form.name || undefined,
     date: form.date,
@@ -106,7 +125,8 @@ function birthInputFromForm(form: ComputeForm): BirthInput {
     timezone: parseFloat(form.timezone),
     latitude: parseFloat(form.latitude),
     longitude: parseFloat(form.longitude),
-    sunriseMode: form.sunriseMode,
+    sunriseMode: preset.sunriseByMode[form.sunriseMode] ? form.sunriseMode : 'precise',
+    calculationProfile,
   }
 }
 
@@ -117,6 +137,7 @@ interface LoadedBirthInput {
   latitude?: unknown
   longitude?: unknown
   sunriseMode?: unknown
+  calculationProfile?: unknown
   place?: unknown
 }
 
@@ -151,6 +172,16 @@ function placeToPersist(
   selectedPlace: SelectedPlace | null,
 ): PersistedBirthPlace | undefined {
   return persistedPlaceFromSelection(selectedPlace, { expectedPlaceId: form.placeId })
+}
+
+/**
+ * True when POST /api/compute reported `feature` as unsupported for the
+ * chart's calculation settings (requirements 4.5): its tab renders an
+ * unavailable state instead of any value.
+ */
+function isUnsupported(result: unknown, feature: string): boolean {
+  const entries = (result as { unsupportedFeatures?: Array<{ feature?: unknown }> } | null)?.unsupportedFeatures
+  return Array.isArray(entries) && entries.some((entry) => entry?.feature === feature)
 }
 
 export default function ComputePage() {
@@ -194,6 +225,37 @@ export default function ComputePage() {
   const [loadingCharts, setLoadingCharts] = useState(false)
   const [loadingChart, setLoadingChart] = useState<string | null>(null)
 
+  // Set when a place selection replaced a timezone the practitioner had chosen.
+  // Declared after the states above: app/page.test.tsx addresses this
+  // component's state by position, so new state goes after this one.
+  const [timezoneNotice, setTimezoneNotice] = useState<string | null>(null)
+
+  // Calculation system: the user's default from /account, unless a saved chart
+  // is loaded, whose own system always wins (saved charts keep their system).
+  const [accountProfile, setAccountProfile] = useState<CalculationPresetId>(DEFAULT_CALCULATION_PROFILE_ID)
+  const [loadedChartProfile, setLoadedChartProfile] = useState<CalculationPresetId | null>(null)
+  const activeProfile = loadedChartProfile ?? accountProfile
+  const activePreset = resolveCalculationProfile(activeProfile)
+  const activeLabels = describeCalculationSettings(activePreset.settings)
+  // A preset that accepts only one sunrise mode has its own sunrise rule (SSS).
+  const sunriseModeLocked = Object.keys(activePreset.sunriseByMode).length < 2
+
+  // The displayed result's own system decides whether it can be saved.
+  const resultPreset = resolveCalculationProfile(resultBirthData?.calculationProfile ?? DEFAULT_CALCULATION_PROFILE_ID)
+  const resultCanBeSaved = presetCanBeSaved(resultPreset)
+
+  useEffect(() => {
+    fetch('/api/account/calculation-system')
+      .then(async (res) => {
+        if (!res.ok) return
+        const data = await res.json()
+        if (isCalculationProfileId(data?.preset)) setAccountProfile(data.preset)
+      })
+      .catch(() => {
+        // Non-critical: the form keeps the app default.
+      })
+  }, [])
+
   // Load saved charts list (UnifiedChart — the canonical store)
   const fetchSavedCharts = useCallback(async () => {
     setLoadingCharts(true)
@@ -221,8 +283,9 @@ export default function ComputePage() {
       longitude: String(place.longitude),
       placeId: place.id,
       placeLabel: place.label,
-      timezone: '5.5',
+      timezone: PLACE_TIMEZONE,
     })
+    setTimezoneNotice(placeTimezoneNotice(form.timezone))
     setSelectedPlace(place)
     setManualCoordinatesOpen(false)
   }
@@ -266,7 +329,7 @@ export default function ComputePage() {
     setError(null)
     setSaveMessage(null)
     try {
-      const submittedBirthData = birthInputFromForm(form)
+      const submittedBirthData = birthInputFromForm(form, activeProfile)
       const res = await fetch('/api/compute', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -399,7 +462,10 @@ export default function ComputePage() {
       const loadedForm: ComputeForm = {
         name: typeof data.name === 'string' ? data.name : '',
         date: birth.date,
-        time: birth.time.length === 8 ? birth.time.slice(0, 5) : birth.time,
+        // Drop only zero seconds (10:30:00 → 10:30). Non-zero or fractional
+        // seconds stay: cutting them would display a different chart, and a
+        // re-save would overwrite the stored birth time.
+        time: birth.time.replace(/^(\d{2}:\d{2}):00$/, '$1'),
         timezone: formCoordinateValue(birth.timezone ?? 5.5),
         latitude: formCoordinateValue(birth.latitude),
         longitude: formCoordinateValue(birth.longitude),
@@ -407,10 +473,17 @@ export default function ComputePage() {
         placeLabel: restoredPlace?.label ?? '',
         sunriseMode: (birth.sunriseMode ?? data.sunriseMode ?? 'precise') as 'precise' | 'jhora',
       }
-      const loadedBirthData = birthInputFromForm(loadedForm)
+      // A saved chart is recomputed in its own system, never the account default.
+      // Charts saved before presets carry no profile: they are Drik/Lahiri.
+      const storedProfile = isCalculationProfileId(birth.calculationProfile)
+        ? birth.calculationProfile
+        : DEFAULT_CALCULATION_PROFILE_ID
+      const loadedBirthData = birthInputFromForm(loadedForm, storedProfile)
+      setLoadedChartProfile(storedProfile)
       setForm(loadedForm)
       setSelectedPlace(restoredPlace)
       setManualCoordinatesOpen(restoredPlace === null)
+      setTimezoneNotice(null)
 
       // Recompute for display — deterministic and fast, avoids storing a
       // second copy of the display shape.
@@ -506,11 +579,17 @@ export default function ComputePage() {
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-foreground mb-1">Time of Birth *</label>
-                  <Input type="time" value={form.time} onChange={(e) => setForm({ ...form, time: e.target.value })} required step="1" />
+                  <Input type="time" value={form.time} onChange={(e) => setForm({ ...form, time: e.target.value })} required step="0.000001" />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-foreground mb-1">Timezone *</label>
-                  <Select value={form.timezone} onValueChange={(v) => setForm({ ...form, timezone: v })}>
+                  <Select
+                    value={form.timezone}
+                    onValueChange={(v) => {
+                      setForm({ ...form, timezone: v })
+                      setTimezoneNotice(null)
+                    }}
+                  >
                     <SelectTrigger>
                       <SelectValue />
                     </SelectTrigger>
@@ -518,6 +597,11 @@ export default function ComputePage() {
                       {TIMEZONES.map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}
                     </SelectContent>
                   </Select>
+                  {timezoneNotice && (
+                    <p role="status" className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+                      {timezoneNotice}
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-foreground mb-1">Birth Location</label>
@@ -581,6 +665,11 @@ export default function ComputePage() {
                     Sunrise Convention
                     <span className="ml-1 text-muted-foreground/70 font-normal">for BL · HL · GL · VL · PL</span>
                   </label>
+                  {sunriseModeLocked ? (
+                    <p className="text-sm text-muted-foreground rounded-md border border-border px-3 py-2">
+                      Set by the calculation system: {activeLabels.system} uses its own sunrise rule.
+                    </p>
+                  ) : (
                   <Select
                     value={form.sunriseMode}
                     onValueChange={(v) => setForm({ ...form, sunriseMode: v as 'precise' | 'jhora' })}
@@ -593,13 +682,43 @@ export default function ComputePage() {
                       <SelectItem value="jhora">JHora compatible — fixed 6:00 AM local</SelectItem>
                     </SelectContent>
                   </Select>
-                  {form.sunriseMode === 'jhora' && (
+                  )}
+                  {!sunriseModeLocked && form.sunriseMode === 'jhora' && (
                     <p className="mt-1 text-xs text-amber-600 dark:text-amber-500">
                       JHora mode uses a fixed 6 AM sunrise. Matches Jagannatha Hora output but is less accurate.
                     </p>
                   )}
                 </div>
               </div>
+
+              {/* The calculation system this form computes with: the account
+                  default, or a loaded saved chart's own system. */}
+              <p className="mt-4 text-sm text-muted-foreground">
+                Calculation system: <strong className="text-ink">{activeLabels.system}</strong>
+                {' · '}Ayanamsa: <strong className="text-ink">{activeLabels.ayanamsa}</strong>
+                {loadedChartProfile !== null ? (
+                  <>
+                    {' '}— from the loaded saved chart.
+                    {loadedChartProfile !== accountProfile && (
+                      <>
+                        {' '}
+                        <button
+                          type="button"
+                          onClick={() => { setLoadedChartProfile(null); setLoadedChartId(null) }}
+                          className="underline hover:text-foreground"
+                        >
+                          Use my default for a new chart
+                        </button>
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {' '}— your default.{' '}
+                    <a href="/account" className="underline hover:text-foreground">Change in Account</a>
+                  </>
+                )}
+              </p>
 
               <div className="mt-4 flex items-center gap-4 flex-wrap">
                 <Button type="submit" disabled={loading}>
@@ -612,7 +731,7 @@ export default function ComputePage() {
                     type="button"
                     variant="secondary"
                     onClick={handleSaveChart}
-                    disabled={saving}
+                    disabled={saving || !resultCanBeSaved}
                   >
                     {saving ? 'Saving...' : 'Save Chart'}
                   </Button>
@@ -624,10 +743,16 @@ export default function ComputePage() {
                     type="button"
                     variant="secondary"
                     onClick={handleRunAnalysis}
-                    disabled={analyzeSaving}
+                    disabled={analyzeSaving || !resultCanBeSaved}
                   >
                     {analyzeSaving ? 'Preparing...' : 'Run AI Analysis'}
                   </Button>
+                )}
+
+                {result && !resultCanBeSaved && (
+                  <span className="text-sm text-amber-600 dark:text-amber-400">
+                    View only: {resultPreset.label} charts can&apos;t be saved or analysed yet.
+                  </span>
                 )}
 
                 {/* Copy for AI Button */}
@@ -665,11 +790,16 @@ export default function ComputePage() {
 
                 {result && (
                   <span className="text-sm text-muted-foreground">
-                    Lagna: <strong className="text-ink">{result.chart.lagna}</strong> ({result.chart.lagnaDegreeInSign.toFixed(2)}°)
-                    {' '}| Ayanamsa: {result.chart.ayanamsa.toFixed(4)}°
-                    {' '}| Sunrise: <span className={result.chart.sunriseMode === 'jhora' ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}>
-                      {result.chart.sunriseMode === 'jhora' ? 'JHora 6AM' : 'Precise'}
-                    </span>
+                    {resultPreset.label}
+                    {' '}| Lagna: <strong className="text-ink">{result.chart.lagna}</strong> ({result.chart.lagnaDegreeInSign.toFixed(2)}°)
+                    {' '}| Ayanamsa ({describeCalculationSettings(resultPreset.settings).ayanamsa}): {result.chart.ayanamsa.toFixed(4)}°
+                    {Object.keys(resultPreset.sunriseByMode).length > 1 && (
+                      <>
+                        {' '}| Sunrise: <span className={result.chart.sunriseMode === 'jhora' ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}>
+                          {result.chart.sunriseMode === 'jhora' ? 'JHora 6AM' : 'Precise'}
+                        </span>
+                      </>
+                    )}
                     {result.chart.transits?.sadeSati?.active && (
                       <span className="ml-3 text-amber-600 dark:text-amber-400 font-medium">⚠ Sade Sati Active</span>
                     )}
@@ -760,7 +890,7 @@ export default function ComputePage() {
             )}
             {activeTab === 'dasha' && (
               <SectionBoundary section="Dasha (Vimshottari)">
-                {resultBirthData ? (
+                {resultBirthData && !isUnsupported(result, 'vimshottari') ? (
                   <DashaTimeline
                     dashaTree={result.dashaTree}
                     gocharSource={{ kind: 'unsaved', birthData: resultBirthData }}
@@ -772,7 +902,11 @@ export default function ComputePage() {
             )}
             {activeTab === 'charadasha' && (
               <SectionBoundary section="Chara Dasha">
-                <CharaDashaView charaDasha={result.charaDasha} />
+                {isUnsupported(result, 'chara_dasha') ? (
+                  <SectionUnavailable section="Chara Dasha" />
+                ) : (
+                  <CharaDashaView charaDasha={result.charaDasha} />
+                )}
               </SectionBoundary>
             )}
             {activeTab === 'transits' && (

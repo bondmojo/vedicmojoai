@@ -1,3 +1,5 @@
+import type { CalculationProfileId, CalculationSettingsSnapshot } from './profiles'
+
 /**
  * engine/compute/types.ts — Types for the chart computation engine.
  */
@@ -24,6 +26,12 @@ export interface BirthInput {
    * Defaults to "precise".
    */
   sunriseMode?: 'precise' | 'jhora'
+  /**
+   * Calculation preset. Omitting it preserves the existing Drik/Lahiri
+   * behavior. Resolved together with `sunriseMode` into a validated settings
+   * record (engine/compute/profiles.ts).
+   */
+  calculationProfile?: CalculationProfileId
 }
 
 export interface PlanetPosition {
@@ -354,6 +362,11 @@ export interface ShadbalResult {
   planets: ShadbalPlanet[]
   strengthRanking: { rank: number; planet: string; ratio: number }[]
   computedAt: string
+  /**
+   * Present when the planetary model's Shadbala rules are untraced against
+   * JHora (SSS: requirements 4.6). Absent for Drik.
+   */
+  jhoraVerification?: 'unverified'
 }
 
 // ─── Relationship Geometry (1D) ──────────────────────────────────────
@@ -593,9 +606,25 @@ export interface BhavaBalaHouse {
 export interface BhavaBalaResult {
   houses: BhavaBalaHouse[]
   computedAt: string
+  /** See ShadbalResult.jhoraVerification. */
+  jhoraVerification?: 'unverified'
 }
 
 // ─── Varshaphal (Tajika annual solar-return chart) ───────────────────
+
+/** Tajika aspect kinds by sign distance (see tajikaAspects.ts). */
+export type TajikaAspectKind = 'conjunction' | 'sextile' | 'trine' | 'square' | 'opposition'
+
+/** Sextile/trine are friendly; conjunction/square/opposition are inimical. */
+export type TajikaAspectNature = 'friendly' | 'inimical'
+
+/** A sign-based Tajika aspect (Phase 1 — no deeptamsha orbs yet). */
+export interface TajikaSignAspect {
+  kind: TajikaAspectKind
+  nature: TajikaAspectNature
+  /** Inclusive sign count from the aspecting sign (same sign = 1): 1, 3, 4, 5, 7, 9, 10 or 11. */
+  distance: number
+}
 
 /** The five office-bearer candidates competing to be Varshesha (year lord). */
 export interface VarsheshaCandidate {
@@ -611,12 +640,18 @@ export interface VarsheshaCandidate {
   officeLabel: string
   /** Final Panchavargeeya Bala (0–20 scale). */
   panchavargeeyaBala: number
+  /** How many of the five offices this planet holds (tie-break only). */
+  officeCount: number
+  /** This planet's Tajika aspect to the Varsha Lagna (conjunction when in it), or null when it has none. */
+  lagnaAspect: TajikaSignAspect | null
+  /** Whether that aspect counts for selection (its nature is in VARSHESHA_LAGNA_ASPECT_NATURES). */
+  aspectsLagna: boolean
 }
 
 /** Per-planet Panchavargeeya Bala breakdown (Tajika 5-fold strength). */
 export interface PanchavargeeyaBalaEntry {
   planet: string
-  kshetraBala: number   // sign dignity (Vishwa)
+  kshetraBala: number   // sign-lord dignity, no moolatrikona (Vishwa)
   ucchaBala: number     // exaltation proximity (Vishwa)
   haddaBala: number     // Egyptian term / bound (Vishwa)
   drekkanaBala: number  // D3 dignity (Vishwa)
@@ -646,6 +681,64 @@ export interface VarshaPravesh {
   weekdayLord: string
 }
 
+/** A natal Vimshottari antardasha overlapping the Varsha year (true bounds, ISO UTC). */
+export interface VarshaNatalAntardasha {
+  mahadasha: string
+  antardasha: string
+  start: string
+  end: string
+}
+
+/** A natal Vimshottari pratyantardasha overlapping the Varsha year (true bounds, ISO UTC). */
+export interface VarshaNatalPratyantardasha extends VarshaNatalAntardasha {
+  pratyantardasha: string
+}
+
+/** The natal Vimshottari periods running through the Varsha year. */
+export interface VarshaNatalDasha {
+  /** MD/AD/PD running at the Varsha Pravesh, or null outside the 120-year tree. */
+  atVarshaPravesh: { mahadasha: string; antardasha: string; pratyantardasha: string } | null
+  antardashas: VarshaNatalAntardasha[]
+  pratyantardashas: VarshaNatalPratyantardasha[]
+}
+
+/** A Mudda antardasha, clipped to the Varsha year (ISO UTC). */
+export interface MuddaAntardasha {
+  lord: string
+  start: string
+  end: string
+  days: number
+}
+
+/** A Mudda dasha period, clipped to the Varsha year (ISO UTC). */
+export interface MuddaDashaPeriod {
+  lord: string
+  start: string
+  end: string
+  days: number
+  /**
+   * `balance` opens the year with the part of the starting lord's period left
+   * (as at birth); `remainder` closes it with the part already used.
+   */
+  portion: 'full' | 'balance' | 'remainder'
+  antardashas: MuddaAntardasha[]
+}
+
+/** Tajika Mudda dasha: Vimshottari compressed into one Varsha year. */
+export interface MuddaDasha {
+  janmaNakshatra: string
+  /** Natal Moon's nakshatra counted from Ashwini = 1. */
+  janmaNakshatraNumber: number
+  startLord: string
+  /** Part (0–1) of the starting lord's period left at the Varsha Pravesh. */
+  balanceFraction: number
+  yearStart: string
+  /** The next Varsha Pravesh. */
+  yearEnd: string
+  yearDays: number
+  periods: MuddaDashaPeriod[]
+}
+
 export interface VarshaphalResult {
   varshaYear: number
   /** Completed years of age at the solar return (= varshaYear − birthYear). */
@@ -653,22 +746,40 @@ export interface VarshaphalResult {
   natalSunLongitude: number
   natalLagnaSignNumber: number
   varshaPravesh: VarshaPravesh
-  /** Full chart cast for the solar-return instant at the birthplace. */
+  /**
+   * Full chart cast for the solar-return instant at the birthplace. Its
+   * `transits` (Gochar, Sade Sati, Ashtama/Kantaka Shani) are reckoned from the
+   * NATAL Moon and Lagna as of the Varsha Pravesh (`transits.asOf`), not from
+   * the annual Moon or the time of computation.
+   */
   annualChart: ComputedChart
   muntha: Muntha
   /**
    * Whether the year COMMENCES (Varsha Pravesh) by day — the annual Sun above
-   * the horizon (houses 7–12). Drives the Dinaratri & Trirashi year-lord offices.
+   * the horizon, judged from its longitude against the Ascendant degree (not
+   * whole-sign houses). Drives the Dinaratri & Trirashi year-lord offices.
    */
   dayVarsha: boolean
   panchavargeeyaBala: PanchavargeeyaBalaEntry[]
   candidates: VarsheshaCandidate[]
-  /** The selected year lord (strongest candidate by Panchavargeeya Bala). */
+  /**
+   * The selected year lord: the strongest candidate (Panchavargeeya Bala) that
+   * aspects the Varsha Lagna; office count breaks ties. When no candidate
+   * aspects the Lagna, the strongest of all five.
+   */
   varshesha: {
     planet: string
     office: VarsheshaCandidate['office']
     officeLabel: string
     panchavargeeyaBala: number
+    lagnaAspect: TajikaSignAspect | null
+    /** Which branch picked the winner. */
+    selectionBasis: 'aspects_lagna' | 'no_candidate_aspects_lagna'
+  }
+  /** Natal Vimshottari periods through the Varsha year, and the Tajika Mudda dasha. */
+  dashas: {
+    natalVimshottari: VarshaNatalDasha
+    mudda: MuddaDasha
   }
   /** Method notes / caveats surfaced to the UI. */
   method: string
@@ -679,6 +790,13 @@ export interface VarshaphalResult {
 
 export interface ComputedChart {
   input: BirthInput
+  /**
+   * The preset the settings came from (null only for a future custom
+   * settings combination). Feature code reads `calculationSettings`, not this.
+   */
+  calculationProfile: CalculationProfileId | null
+  /** Settings record, preset and component versions — the reproduction contract. */
+  calculationSettings: CalculationSettingsSnapshot
   sunriseMode: 'precise' | 'jhora'
   /** true when precise sunrise was requested but swe_rise_trans failed — 6 AM was used instead */
   sunriseFallback: boolean
@@ -720,6 +838,13 @@ export interface ComputedChart {
   bhavaBala: BhavaBalaResult
   /** Deterministic named-yoga catalogue (engine/compute/yogas.ts). */
   yogas: Yoga[]
+  /**
+   * Points the planetary model cannot compute, with the reason (e.g. SSS
+   * Kunda Lagna, untraced). Absent when every point is supported (Drik).
+   */
+  unsupportedPoints?: Array<{ name: string; abbr: string; reason: string }>
+  /** The Vedic day's sunrise/sunset events (UT JD) when the model owns them (SSS). */
+  dayEvents?: { sunrise: number; sunset: number; nextSunrise: number }
 }
 
 // ─── Chara Dasha (Jaimini rasi dasha) ────────────────────────────────
@@ -744,10 +869,15 @@ export interface CharaDashaPeriod {
   sign: string
   /** Mahadasha sign number (1–12). */
   signNumber: number
-  /** Classical lord of the sign (Scorpio→Mars, Aquarius→Saturn; no nodes). */
+  /**
+   * Lord whose placement sets the duration. Single-lord signs → the classical
+   * owner; Scorpio (Mars/Ketu) and Aquarius (Saturn/Rahu) → the stronger co-lord.
+   */
   lord: string
   /** Sign number the lord occupies in D1 (drives the duration). */
   lordSignNumber: number
+  /** Scorpio/Aquarius only: which co-lord rule picked `lord`, in plain words. */
+  lordRule?: string
   /** Duration in years (variable per sign; second-cycle = 12 − first-cycle). */
   durationYears: number
   /** Which of the two 12-sign cycles this period belongs to (1 or 2). */
@@ -760,13 +890,25 @@ export interface CharaDashaPeriod {
   antardashas: CharaAntardasha[]
 }
 
+/** A reference point the Chara Dasha seed can start from. */
+export type CharaSeedReference = 'lagna' | 'moon' | 'sun'
+
 /** Complete Jaimini Chara Dasha (Parasara / PVR method) for a chart. */
 export interface CharaDashaResult {
   /** Method label, e.g. "Parasara / PVR (JHora-matching, 2-cycle)". */
   method: string
   /** Ascendant sign number (1–12). */
   lagnaSignNumber: number
-  /** 9th sign from the lagna — decides the sequence direction. */
+  /**
+   * Sign the first mahadasha belongs to: whichever of the lagna, Moon and Sun
+   * signs has the strongest lord. Often, but not always, the lagna.
+   */
+  seedSignNumber: number
+  /** Which references sit in the seed sign (several when they share a sign). */
+  seedReferences: CharaSeedReference[]
+  /** The strength test that picked the seed, in plain words. */
+  seedRule: string
+  /** 9th sign from the SEED — decides the sequence direction. */
   ninthSignNumber: number
   /** Sequence direction of the mahadashas. */
   direction: 'forward' | 'reverse'
@@ -900,6 +1042,35 @@ export interface MatchResult {
     groom: MangalDoshaNative
     compatibility: 'matched' | 'mismatched' | 'cancelled' | 'unavailable'
   }
-  /** Bump when a koota table changes — see matchmakingTables.MATCHMAKING_TABLES_VERSION. */
+  /**
+   * Which static koota tables produced this result — bumped only when a table
+   * in matchmakingTables.ts changes. See MATCHMAKING_TABLES_VERSION.
+   */
   tablesVersion: string
+  /**
+   * Which engine logic produced this result — derivation, scorers,
+   * cancellations, verdict, boundary risk, Mangal Dosha. See
+   * matchmakingVersion.MATCHMAKING_ENGINE_VERSION. Always set on a freshly computed
+   * result; ABSENT on `CompatibilityMatch.result` rows saved before it
+   * existed, so read persisted JSON through `describeMatchVersion`, never by
+   * trusting this type.
+   */
+  engineVersion: string
+}
+
+/**
+ * Version stamps read off a persisted or freshly computed `MatchResult` by
+ * `describeMatchVersion` (engine/compute/matchmakingVersion.ts).
+ */
+export interface MatchVersionInfo {
+  /** `null` when missing, not a string, or empty. */
+  tablesVersion: string | null
+  /** `null` on every result saved before the engine version existed. */
+  engineVersion: string | null
+  /**
+   * True when either stamp is `null` or differs from what the running build
+   * stamps — a fresh computation of the same pair might differ. Not a claim
+   * that the saved score is wrong.
+   */
+  stale: boolean
 }

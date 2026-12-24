@@ -10,9 +10,17 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
-import { computeFullChart, computeCharaDasha } from '@/engine/compute'
-import { computeVimshottari } from '@/engine/computeVimshottari'
+import {
+  assertFeatureSupported,
+  computeFullChart,
+  computeCharaDasha,
+} from '@/engine/compute'
+import { calendarSeedForBirthInput, computeVimshottariForSettings } from '@/engine/compute/vimshottariCalendar'
 import { resolveRequestUser } from '@/lib/auth'
+import { calculationErrorResponse, computeOrUnsupported } from '@/lib/calculation-errors'
+import { assertCalculationSettingsEnabled } from '@/lib/calculation-availability'
+import { resolveCalculationSettings } from '@/engine/compute/profiles'
+import { birthInputToUtcDate, normalizeBirthTime } from '@/engine/compute/time'
 
 // ─── Input Validation ───────────────────────────────────────────────
 
@@ -22,7 +30,7 @@ const ComputeInputSchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD format'),
   time: z
     .string()
-    .regex(/^\d{2}:\d{2}(:\d{2})?$/, 'Time must be HH:MM or HH:MM:SS format'),
+    .regex(/^\d{2}:\d{2}(:\d{2}(?:\.\d{1,6})?)?$/, 'Time must be HH:MM, HH:MM:SS, or HH:MM:SS.s format'),
   timezone: z
     .number()
     .min(-12)
@@ -43,6 +51,10 @@ const ComputeInputSchema = z.object({
     .enum(['precise', 'jhora'])
     .optional()
     .describe('Sunrise convention for time-based lagnas (default: precise)'),
+  calculationProfile: z
+    .enum(['drik_lahiri_v1', 'surya_siddhanta_makaranda_v1'])
+    .optional()
+    .describe('Calculation profile (default: drik_lahiri_v1)'),
 })
 
 // ─── Route Handler ──────────────────────────────────────────────────
@@ -70,8 +82,16 @@ export async function POST(request: NextRequest) {
 
     const input = parsed.data
 
-    // Normalize time to HH:MM:SS
-    const time = input.time.length === 5 ? `${input.time}:00` : input.time
+    const time = normalizeBirthTime(input.time)
+
+    // A calculation system this deployment has not enabled is a 400 naming
+    // the planetary-model axis (lib/calculation-availability.ts).
+    assertCalculationSettingsEnabled(
+      resolveCalculationSettings({
+        calculationProfile: input.calculationProfile,
+        sunriseMode: input.sunriseMode ?? 'precise',
+      }).settings
+    )
 
     // Compute the full chart
     const chart = computeFullChart({
@@ -82,6 +102,7 @@ export async function POST(request: NextRequest) {
       longitude: input.longitude,
       name: input.name,
       sunriseMode: input.sunriseMode ?? 'precise',
+      calculationProfile: input.calculationProfile,
     })
 
     // Compute Vimshottari Dasha from Moon longitude
@@ -97,26 +118,37 @@ export async function POST(request: NextRequest) {
     // Build the birth instant as a fixed UTC moment (local time minus the
     // birth timezone offset). This mirrors birthInputToJulianDay and makes the
     // dasha tree deterministic regardless of the server's local timezone.
-    const [year, month, day] = input.date.split('-').map(Number)
-    const [hours, minutes, seconds] = time.split(':').map(Number)
-    const birthUtcMillis =
-      Date.UTC(year, month - 1, day, hours, minutes, seconds || 0) -
-      input.timezone * 3600 * 1000
-    const birthDate = new Date(birthUtcMillis)
+    const birthDate = birthInputToUtcDate({
+      date: input.date,
+      time,
+      timezone: input.timezone,
+    })
 
-    const dashaTree = computeVimshottari(moonPlanet.longitude, birthDate)
+    // Each dasha is computed only when the chart's settings support it; an
+    // unsupported one is reported as a typed entry, never a Drik-year value
+    // (requirements 1.10, 4.5).
+    const settings = chart.calculationSettings.settings
+    const unsupportedFeatures: Parameters<typeof computeOrUnsupported>[1] = []
+    // The year basis comes from the settings: Drik keeps YEAR_DAYS; SSS maps
+    // dasha years with true sidereal solar years through the bound model.
+    const dashaTree = computeOrUnsupported(() => computeVimshottariForSettings({
+      settings,
+      moonLongitude: moonPlanet.longitude,
+      birthDate,
+      calendarSeed: () => calendarSeedForBirthInput(chart.input),
+    }), unsupportedFeatures)
 
     // Chara Dasha (Jaimini rasi dasha) — deterministic from D1 sign positions +
     // birth instant. Returned as a sibling of `chart`, like the Vimshottari tree.
-    const charaDasha = computeCharaDasha(
-      chart.planets,
-      chart.lagnaSignNumber,
-      birthDate
-    )
+    const charaDasha = computeOrUnsupported(() => {
+      assertFeatureSupported(settings, 'chara_dasha')
+      return computeCharaDasha(chart.planets, chart.lagnaSignNumber, birthDate)
+    }, unsupportedFeatures)
 
     // Serialize dasha tree (convert Dates to ISO strings)
-    const serializedDasha = {
+    const serializedDasha = dashaTree && {
       balance_years: dashaTree.balance_years,
+      ...(dashaTree.fractionalDashaStatus ? { fractionalDashaStatus: dashaTree.fractionalDashaStatus } : {}),
       mahadashas: dashaTree.mahadashas.map((md) => ({
         lord: md.lord,
         start: md.start.toISOString(),
@@ -142,8 +174,11 @@ export async function POST(request: NextRequest) {
       chart,
       dashaTree: serializedDasha,
       charaDasha,
+      ...(unsupportedFeatures.length > 0 ? { unsupportedFeatures } : {}),
     })
   } catch (error) {
+    const calculationResponse = calculationErrorResponse(error)
+    if (calculationResponse) return calculationResponse
     console.error('Chart computation error:', error)
     return NextResponse.json(
       {
@@ -164,15 +199,18 @@ export async function GET() {
     description: 'Compute a full Vedic chart from birth data',
     input: {
       date: 'string (YYYY-MM-DD)',
-      time: 'string (HH:MM or HH:MM:SS, 24h format)',
+      time: 'string (HH:MM, HH:MM:SS, or HH:MM:SS.s, 24h format)',
       timezone: 'number (offset in hours, e.g., 5.5 for IST)',
       latitude: 'number (-90 to 90)',
       longitude: 'number (-180 to 180)',
       name: 'string (optional)',
+      calculationProfile: "'drik_lahiri_v1' | 'surya_siddhanta_makaranda_v1' (optional; default drik_lahiri_v1)",
     },
     output: {
       chart: 'Full computed chart (planets, divisional charts, nakshatras, karakas, ashtakavarga)',
-      dashaTree: 'Vimshottari dasha tree (mahadashas, antardashas, pratyantardashas)',
+      dashaTree: 'Vimshottari dasha tree (mahadashas, antardashas, pratyantardashas), or null when unsupported',
+      charaDasha: 'Jaimini Chara Dasha, or null when unsupported',
+      unsupportedFeatures: 'Present when a dasha is unsupported for the settings: [{ feature, code, error, calculationProfile }]',
     },
   })
 }

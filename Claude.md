@@ -1,7 +1,7 @@
 # VedicMojoAI — Claude Desktop Guide
 
 **Version:** 1.3
-**Last updated:** 2026-08-06
+**Last updated:** 2026-10-28
 
 This file orients Claude Desktop (and any AI assistant) working on VedicMojoAI. It
 mirrors the guidance in `Agents.md` and the Kiro AI Skills (`.kiro/skills/`) so the
@@ -101,7 +101,8 @@ button just looks broken.
 
 The external NDJSON source is loaded once per environment with `npm run db:load-places`; it
 is not read at runtime or committed to the repository. `--truncate` uses `TRUNCATE TABLE`
-and a successful load ends with `ANALYZE "place"` — the only raw SQL outside
+inside one transaction with the reload (a failed run rolls back to the previous rows;
+searches wait for the commit) and a successful load ends with `ANALYZE "place"` — the only raw SQL outside
 `prisma/migrations/`, both fixed strings with no interpolation, and
 `tests/place-schema-indexes.test.ts` statically guards the schema/migration index
 declarations that `prisma migrate dev` keeps trying to undo.
@@ -128,9 +129,106 @@ tool: `POST /api/compute/varshaphal`
 → `engine/compute/varshaphal.ts` computes the Varsha Pravesh (solar return), the
 annual chart (reusing `computeFullChart`, so the annual Shadbala uses the same
 engine as natal), the Muntha, Panchavargeeya Bala, and the Varshesha (year lord).
+The Varshesha is the strongest of the five office-holders that aspects the Varsha
+Lagna, with office count as the tie-break (strongest of five if none aspects it);
+the aspect comes from the sign-based `engine/compute/tajikaAspects.ts` (Phase 1 —
+deeptamsha orbs are Phase 2; a planet in the Lagna counts as a conjunction). The
+Trirashi lord follows the Tajika Neelakanthi per-sign table, and Kshetra Bala gives
+no moolatrikona credit. The result also carries the year's dashas
+(`engine/compute/varshaphalDashas.ts`): the natal Vimshottari MD/AD/PD running
+through the year and the Tajika Mudda dasha (see `.kiro/specs/varshaphal-dashas/`). See `.kiro/specs/varshesha-lagna-aspect/`.
 
 > An **AI report chat** feature is specified in `.kiro/specs/report-ai-chat` but is
 > not implemented yet (no routes/tables). Do not assume it exists.
+
+### SSS/Makaranda (spec Tasks 3.0–5 implemented)
+
+`surya_siddhanta_makaranda_v1` computes through a standalone, pure-TypeScript
+Sri Surya Siddhanta model. `POST /api/compute` returns the SSS natal chart and
+its true-sidereal-solar-year Vimshottari tree. SSS charts **cannot be saved**
+yet (Task 6 — `from-compute` still answers 422
+`CALCULATION_PROFILE_PERSISTENCE_UNAVAILABLE`).
+
+To view SSS in the UI, a user picks it as their **default calculation
+system** on `/account`: two selectors, planetary model and ayanamsa, stored in
+`User.defaultCalculationSystem` through `GET`/`PUT
+/api/account/calculation-system`. The Chart Computation page then computes
+with it. Because SSS charts can't be saved yet, they are view-only there: Save
+Chart and Run AI Analysis are disabled with a note. A loaded saved chart is
+always recomputed in its own system. A per-chart selector on the form is still
+Task 8.
+
+**Deployment opt-in.** SSS is off unless the deployment sets
+`ENABLE_SSS_CALCULATION=true` (or `1`); it is not tied to `NODE_ENV`, because
+the local Docker app runs with `NODE_ENV=production`. With it off
+(`lib/calculation-availability.ts`): `/account` leaves SSS out of its options, a
+stored SSS default reads back as Drik with `storedValueInvalid`, and
+`POST /api/compute`, `/api/compute/varshaphal`, `/api/gochar` and the
+account `PUT` answer 400 naming the `planetaryModel` axis (the MCP tools call
+those routes, so they get the same 400). The engine itself is not gated.
+Turning it on in production waits for the fixtures' human audit and the JHora
+licence decision (spec Task 9.4).
+
+Drik/Lahiri is unchanged and the default. Full detail, results and gaps:
+`docs/computation_sss_makaranda.md`.
+
+**Formula source.** On 2026-11-20 the project owner decided to take the SSS
+formulas from JHora 8.0; on 2026-11-22 `jhora.exe` became the base for every
+implementation. JHora's licence terms are unchecked. The traced rules are in
+`docs/reference/surya-siddhanta-makaranda/jhora-8.0-sss-formula-memo-2026-11-22.md`,
+the only formula source for SSS code.
+
+They reproduce the India/Mojo fixtures to 0.01″, with dasha boundaries within
+±2 s; sunrise-based points also match within 0.01″, but only with JHora's
+sunrise search emulated exactly (memo §11.1) — which the code does.
+`sss-implementation-review-2026-11-22.md`, in the same folder, records how the
+existing SSS spec and code compared with JHora.
+
+**Settings, presets and bound models (Task 3.0).** A calculation is a settings
+record of independent axes (`engine/compute/profiles.ts`): planetary model,
+ayanamsa (+ adjustment), node model, house system, sunrise definition,
+Vimshottari year basis. Presets are named settings records; only combinations
+on `SUPPORTED_CALCULATION_SETTINGS` are accepted (others → 400 naming the
+axis). `bindAstronomy(settings, observer)` / `bindAstronomyForBirthInput()`
+(`engine/compute/astronomy/index.ts`) return a `BoundAstronomy` with
+`ModelCapabilities`; every evaluation (natal, transits, Gochar, dasha search)
+goes through it. Labels come from `describeCalculationSettings()`.
+
+**Modules.** `astronomy/julianDay.ts` (memo §1), `suryaSiddhantaMakaranda.ts`
+(§2–§8, every intermediate returned), `eventSearch.ts` (§9 bracket search),
+`sssEvents.ts` (§11.1 sunrise/sunset), `trueSiderealSolarYear.ts` (§9 year
+type 3), `sssModel.ts` (the bound model); `engine/compute/sunrisePoints.ts`
+(§11.2 model-neutral points); `engine/compute/vimshottariCalendar.ts` (year
+basis → strategy); `engine/compute/zodiac.ts` (pure helpers moved out of
+`planets.ts`). No SSS module imports Swiss Ephemeris, the Drik provider or
+`planets.ts` (import-graph and call-spy tests).
+
+**Rules for calculation-system code:**
+- Never branch on `preset.id === …` (static test `tests/no-preset-id-branches.test.ts`);
+  read settings axes and model capabilities.
+- Every route and MCP tool that computes under settings calls
+  `assertFeatureSupported(settings, feature)` first; unsupported → typed 422
+  (`lib/calculation-errors.ts`) or a structured MCP `unsupported` result.
+  Saved charts resolve their settings with `lib/chart-settings.ts`.
+- Implement the memo exactly, in its operation order. Never call or vendor JHora.
+  If the memo is silent, report the gap; never tune constants to fixtures.
+- Drik output does not change in the SSS work. Drik differences from JHora go to
+  a separate Drik review.
+
+**Results.** Memo §12 scalars bit-identical; Lagna + nine grahas within 0.005″
+for India and Mojo with JHora's retrograde flags and padas; every MD/AD/PD
+boundary within ±2 s (AD/PD validated, so SSS trees carry
+`fractionalDashaStatus: 'complete'`); every fixture point within 0.01″ (the
+sunrise-based ones through the traced §11.1 search, max 0.0074″);
+`sss:compare-pvr` has no failing check for either chart. Kunda Lagna is omitted
+for SSS; Chara Dasha and Varshaphal are 422
+`PROFILE_TEMPORAL_CONVENTION_UNRESOLVED`; Gochar range, timeline and Duration
+Analysis are 422 `PROFILE_FEATURE_UNSUPPORTED`; Shadbala/Bhava Bala carry
+`jhoraVerification: 'unverified'`.
+
+The India fixture's birth time is 00:00:01.002: `.jhd` fields are h.mm with
+decimal minutes. The older `docs/SSS_MAKARANDA_*.md` files are superseded
+history.
 
 ### User Management (`.kiro/specs/user-management/`)
 
@@ -158,6 +256,10 @@ per-user MCP tokens.
   (`POST /api/account/mcp-token`, reveal-once, one active token per user) —
   not something the MCP process itself calls, so `mcp/src/*` needed zero
   changes; only what the `x-mcp-token` string resolves to changed.
+- **Default calculation system:** `/account` also stores the user's default
+  planetary model and ayanamsa for new charts (`User.defaultCalculationSystem`,
+  `/api/account/calculation-system`, `lib/calculation-system.ts`). See
+  "SSS/Makaranda" above.
 - **MCP OAuth authorization server** (`app/.well-known/**`,
   `app/oauth/authorize`, `app/api/oauth/*`) — a second, additional way to
   get a token for `POST /api/mcp`, alongside the manual flow above (which is
@@ -256,9 +358,22 @@ Geometry**) live in `engine/compute/`:
 > Duration-Analysis slicer, and is exposed via the `get_yogas` MCP tool. Stored as
 > `UnifiedChart.yogas` (null on paste path). See `.kiro/specs/named-yoga-engine/`.
 
+> **Birth Mahadasha sub-periods:** `engine/computeVimshottari.ts` lays the first
+> (birth) MD's antardashas and pratyantardashas out over the full-length MD, which
+> began before birth, and clips them at birth (`computeBirthMahadashaAntardashas`,
+> Parashara/JHora). The birth MD still starts at birth and lasts the balance, but
+> can hold fewer than 9 ADs, and its first AD is the one running at birth — find
+> periods by time, never by index or by assuming the MD lord leads. `balance_years`
+> and MDs 2–9 are unchanged. Stored `UnifiedChart.dashaTree` rows from before the
+> fix are corrected by `npm run db:backfill-birth-md`. See
+> `.kiro/specs/vimshottari-birth-mahadasha/`.
+
 > **Chara Dasha (Jaimini rasi dasha):** `engine/compute/charaDasha.ts`
-> (`computeCharaDasha`, KN Rao/Parashara method) is an on-demand sibling of the
-> Vimshottari tree — returned by `POST /api/compute` as `charaDasha`, shown in the
+> (`computeCharaDasha`, Parasara/PVR method as Jagannatha Hora computes it) is an
+> on-demand sibling of the Vimshottari tree. The first dasha is the sign of the
+> Lagna, Moon or Sun with the strongest lord (`seedSignNumber`/`seedRule`), so it
+> is not always the lagna; Scorpio/Aquarius take the stronger co-lord
+> (`periods[].lordRule`). Returned by `POST /api/compute` as `charaDasha`, shown in the
 > `/compute` "Chara Dasha" tab + Copy-for-AI, and exposed to Claude Desktop via the
 > MCP `get_chara_dasha` tool and the `chara_dasha` knowledge framework. Not
 > persisted to `UnifiedChart` (recomputed from `birthInput` on demand). See
@@ -290,6 +405,39 @@ Geometry**) live in `engine/compute/`:
 > renders both readings in `app/components/SadeSatiPanel.tsx`. See
 > `docs/computation_transits_sadesati.md`.
 
+> **Calculation-settings boundary:** `engine/compute/profiles.ts` owns the
+> settings axes, presets and supported list; `engine/compute/astronomy/` binds a
+> planetary model to an observer (`drikLahiri.ts` — the extracted Swiss path,
+> bit-identical; `sssModel.ts` — standalone SSS). `computeFullChart` resolves the
+> settings and binds once. Drik keeps its legacy sunrise path
+> (`engine/compute/sunrise.ts`, Swiss rise or 06:00) and formulas; a model with
+> `sunrisePoints: 'model_neutral'` (SSS) uses its own `dayEvents()` and
+> `sunrisePoints.ts` and makes no Swiss call. Until Task 6 adds settings-aware
+> persistence/hash provenance, `from-compute` returns 422
+> `CALCULATION_PROFILE_PERSISTENCE_UNAVAILABLE` for any settings without a legacy
+> persisted identity (`hasLegacyPersistedIdentity`), and AI Analysis refuses such
+> a saved chart the same way.
+
+> **Nakshatra boundaries:** `engine/compute/nakshatras.ts`'s `locateInNakshatra()`
+> derives the nakshatra index and the fraction traversed from one quotient
+> (`q = lon / span`, `index = floor(q)`, `fraction = q − index`). Pada and sub-lord
+> share one exact test against whole-year cut points (`9 × lon ≥ years`, via
+> TwoSum), so they agree at the pada-3 cut of Mars- and Mercury-led nakshatras.
+> Never pair `floor(lon / span)` with `lon % span`: `360 / 27` rounds up, so at an
+> exact boundary (reachable from the 4-decimal `moonLongitude`/`lagnaLongitude`,
+> e.g. 40.0000) the two disagree, which read 40° as Rohini pada 4 and gave a ~0
+> Moon dasha balance. Matchmaking takes the Moon's rashi from this pada, so a Moon
+> stored at 30°, 60°, 80°, … now scores in its true sign. `locateInNakshatra()`,
+> `normalizeLongitude()` and `distanceToNakshatraBoundary()` are exported and are
+> the engine's only nakshatra arithmetic: `computeVimshottari` (birth nakshatra and
+> balance), matchmaking's `computeBoundaryRisk` and the Sree Lagna use them. Tables
+> come from `engine/constants.ts`. The lossy `normLong` copies in `upagrahas.ts`,
+> `gochar.ts`, `specialLagnas.ts` and `transits.ts` are deliberately left: they do
+> no nakshatra arithmetic, and switching them changes emitted longitudes in their
+> last bits. Tests: `tests/nakshatra-pada-boundary.test.ts`,
+> `tests/nakshatra-shared-locator.test.ts`, `tests/vimshottari-nakshatra-boundary.test.ts`.
+> Spec: `.kiro/specs/nakshatra-shared-locator/`.
+
 > **Marriage Matchmaking engine:** `engine/compute/matchmaking.ts` +
 > `matchmakingTables.ts` — pure, never-throwing Ashtakoota + Mangal Dosha
 > scoring, completely separate from the wave pipeline and Duration Analysis.
@@ -300,8 +448,16 @@ Geometry**) live in `engine/compute/`:
 > hand-transcribed from classical sources then verified against a local,
 > never-vendored PyJHora oracle sweep (`scripts/oracle/`, AGPL-isolated —
 > see `docs/computation_matchmaking.md`'s KNOWN DIVERGENCE table for what was
-> and wasn't adopted from that sweep). `MATCHMAKING_TABLES_VERSION` is
-> stamped onto every persisted `CompatibilityMatch.result`.
+> and wasn't adopted from that sweep). Two stamps go onto every persisted
+> `CompatibilityMatch.result`: `MATCHMAKING_TABLES_VERSION` for table contents
+> only, and `MATCHMAKING_ENGINE_VERSION` (`matchmakingVersion.ts`) for the logic —
+> derivation (including the `nakshatras.ts` helpers it calls), scorers,
+> cancellations, verdict, boundary risk and Mangal Dosha. Bump the one that
+> matches what changed. `engineVersion` lives only in the `result` JSONB (no
+> column) and is absent on rows saved before it existed; read it through
+> `describeMatchVersion`, which is how `GET /api/matchmaking/[id]` returns
+> `engineVersion` (null on old rows) and `stale`. See
+> `.kiro/specs/matchmaking-result-versioning/`.
 
 ---
 
@@ -319,7 +475,7 @@ app/            Next.js App Router (pages + /api routes)
   .well-known/    RFC 8414/9728 OAuth discovery metadata routes
   api/            Route handlers (auth, account, charts, compute, gochar, unified-charts, matchmaking, runs, reports, health, mcp, oauth)
 engine/         Pipeline + deterministic compute
-  compute/        Swiss Ephemeris modules (pure functions, no DB)
+  compute/        profile-aware deterministic astronomy + derived modules (pure functions, no DB)
   waves/          wave1–wave4 utilities
   orchestrator.ts planner.ts llm.ts pre_analysis.ts computeVimshottari.ts renderer.ts
 lib/            db.ts, validation.ts, errors.ts, types.ts, chart-mapper.ts,
@@ -379,6 +535,8 @@ npm run db:push      # prisma db push
 npm run db:seed      # seed model_config defaults (prisma/seed.ts)
 npm run db:backfill-owner  # assign every unowned UnifiedChart to one User (-- <email>)
 npm run db:backfill-gender # populate UnifiedChart.gender from chartInputV1.meta.gender (idempotent)
+npm run db:backfill-pd     # fill missing pratyantardashas into pre-full-PD dasha trees (idempotent)
+npm run db:backfill-birth-md # rebuild the birth MD's ADs/PDs in stored dasha trees (idempotent; -- --dry-run)
 npm run db:studio    # Prisma Studio
 npm run docker:up    # docker-compose up -d (Postgres + app)
 npm run docker:down  # docker-compose down
@@ -402,9 +560,11 @@ for the MCP OAuth authorization server (`app/oauth/authorize`, `app/api/oauth/*`
 to function — a stable, externally-facing URL, distinct from the internal-only
 `VEDICMOJO_INTERNAL_BASE_URL`; without it, that path 404s but the manual
 `MCP_TOKEN`/`McpApiToken` flow is unaffected. Node version is pinned via
-`.nvmrc`/`package.json` `engines.node` (20.x) — `swisseph-v2` compiles a native
-addon on install, so an unpinned Node version risks an ABI mismatch on a cached
-`node_modules`.
+`.nvmrc`/`package.json` `engines.node` (24.x; Vercel stopped building with the
+discontinued Node 20 in October 2026) — `swisseph-v2` compiles a native addon on
+install, so an unpinned Node version risks an ABI mismatch on a cached
+`node_modules`. After changing Node versions, reinstall (`npm ci`) so the addon
+is rebuilt.
 
 **Vercel & Supabase deployment** (`.kiro/specs/vercel-supabase-deployment/`): a
 third deployment target alongside local dev and GCP Cloud Run (see

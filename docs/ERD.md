@@ -1,12 +1,26 @@
 # Entity-Relationship Diagram (ERD) — VedicMojoAI
 
-**Version:** 1.7
-**Last updated:** 2026-08-27
+**Version:** 1.8
+**Last updated:** 2026-10-28
 **Status:** Draft
 
 > **Maintenance rule:** Whenever the data model changes (new table, column, index,
 > relation, or ingestion path), update this ERD **and** the AI Skills, HLD, and DFD
 > in the same change. See `Agents.md → Documentation Maintenance`.
+
+## What changed in v1.8
+
+- **Birth Mahadasha sub-periods** (`.kiro/specs/vimshottari-birth-mahadasha/`):
+  no schema change, but the contents of `UnifiedChart.dashaTree` change. The first
+  (birth) MD's `antardashas` are now the full-length MD's ADs/PDs clipped at birth,
+  so the birth MD can hold fewer than 9 ADs, its first AD is the one running at
+  birth (not always the MD lord's), and a clipped period's `duration_days` is its
+  clipped length. `balance_years`, MD-level fields and MDs 2–9 are unchanged.
+  Existing rows are corrected by `npm run db:backfill-birth-md`
+  (`scripts/backfill-birth-mahadasha.ts`): idempotent, rewrites only
+  `mahadashas[0].antardashas`, rebuilt from the stored birth MD (not from the
+  4-decimal `moonLongitude`). `Wave1Cache.dashaTree` and `SavedChart.dashaTree`
+  are not backfilled — neither is read for dasha periods.
 
 ## What changed in v1.7
 
@@ -30,6 +44,21 @@
   pooler for normal queries, `DIRECT_URL` at the unpooled connection Prisma
   needs to run migrations. No schema change for this half — connection
   routing only.
+
+## Unreleased compute-foundation note
+
+- The SSS/Makaranda calculation (spec Tasks 3.0–5, 2026-11-23) adds no database
+  column, table, index, or SSS persistence path. Settings provenance is
+  deferred to Task 6; existing `UnifiedChart` rows remain Drik/Lahiri by
+  behavior (`lib/chart-settings.ts` resolves rows without
+  `birthInput.calculationProfile` to Drik) and are not recomputed. Until that
+  migration lands, `from-compute` rejects any settings without a legacy
+  persisted identity with `CALCULATION_PROFILE_PERSISTENCE_UNAVAILABLE` before
+  the legacy Drik hash/dedup lookup, and AI Analysis refuses such a chart the
+  same way; this is a guard, not a provisional storage format.
+- `DashaTree` JSON may carry `fractionalDashaStatus` (`'complete'` |
+  `'unvalidated'`) on calendar-mapped (SSS) trees; Drik trees omit it. Not yet
+  persisted for SSS.
 
 ## Place reference data (v1.7) — `.kiro/specs/place-location-picker/`
 
@@ -90,7 +119,9 @@ OpenStreetMap and loaded solely by `scripts/load-places.ts`. It is deliberately
   sequential scans.
 - **Maintenance DDL in the loader:** `scripts/load-places.ts` issues
   `TRUNCATE TABLE "place"` for `--truncate` and `ANALYZE "place"` after a
-  successful load. These are the only raw SQL outside `prisma/migrations/` — no
+  successful load. The TRUNCATE runs in one transaction with the reload, so a
+  failed run rolls back to the previous rows (searches wait for the commit
+  rather than see an empty table). These are the only raw SQL outside `prisma/migrations/` — no
   interpolation, no rows read or written — and `@@map("place")` is the literal
   they hard-code, so renaming the table means updating them too.
 - **No ownership or delete dependency:** `UnifiedChart.birthInput.place` is
@@ -318,6 +349,12 @@ table, column, index, relation, or migration.
 - `relationships`, `shadbala`, `jaimini`, `bhavaBala` are produced by the
   deterministic engine modules and stand in for the LLM Wave 1 agents (1C/1D)
   on the compute path.
+- `dashaTree` (compute path only; `null` on paste) is the serialized Vimshottari
+  tree: 9 MDs with all ADs and PDs. The first (birth) MD starts at birth and
+  lasts the balance; its ADs/PDs are the full-length MD's, clipped at birth, so it
+  may hold fewer than 9 (v1.8). Maintenance backfills: `npm run db:backfill-pd`
+  (PDs missing from pre-full-PD charts) and `npm run db:backfill-birth-md`
+  (birth-MD layout from before v1.8). Both are idempotent and order-independent.
 - `yogas` (`engine/compute/yogas.ts`, added by the `named-yoga-engine` spec) is a
   chart-wide, evidence-carrying named-yoga catalogue computed deterministically from
   `relationships` + `dignity.ts` — Pancha Mahapurusha, Raja (incl. a distinctly-keyed
@@ -344,7 +381,8 @@ migration.
 │    email        TEXT(U)│            │    sessionToken TEXT(U)│
 │    passwordHash TEXT   │            │ FK userId       UUID  │
 │    name         TEXT?  │            │    expires      TSTZ  │
-│    createdAt    TSTZ   │            └──────────────────────┘
+│    defaultCalculationSystem JSONB? │└──────────────────────┘
+│    createdAt    TSTZ   │
 │    updatedAt    TSTZ   │
 └──────────────────────┘
    │ 1:N          │ 1:N              │ 1:N               │ 1:N
@@ -373,6 +411,16 @@ migration.
 - **`User`** — one row per practitioner account. `passwordHash` is bcrypt
   (cost 12, `lib/passwords.ts`). Open self-serve signup, no email verification
   (`POST /api/auth/signup`).
+  - **`defaultCalculationSystem`** (JSONB, nullable; migration
+    `20261123120000_add_user_default_calculation_system`) is the user's
+    default planetary model and ayanamsa for new charts, chosen on `/account`.
+    Its shape is `{ planetaryModel, ayanamsa: { id, adjustmentArcseconds } }`.
+    `lib/calculation-system.ts` validates it against the supported presets.
+  - Null means the app default, Drik + Lahiri, so nothing is backfilled.
+  - An unreadable stored value falls back to the default, and the API says
+    so (`storedValueInvalid`).
+  - Saved charts keep their own settings; this column only seeds the chart
+    form.
 - **`Session`** — database-backed sessions (not JWT). Created/deleted directly
   via the Prisma adapter's `createSession`/`deleteSession` by the custom
   `app/api/auth/{login,logout,signup}` routes — Auth.js's own `signIn()` is
@@ -458,6 +506,11 @@ One new table. Persists an Ashtakoota (Guna Milan, 36-point) + Mangal Dosha
   already saw. `tablesVersion` (from `engine/compute/matchmakingTables.ts`'s
   `MATCHMAKING_TABLES_VERSION`) records which table version produced the
   stored score, mirroring `WEIGHTS_VERSION`'s precedent elsewhere.
+  `result.engineVersion` (from `engine/compute/matchmaking.ts`'s
+  `MATCHMAKING_ENGINE_VERSION`) records which engine logic produced it — a
+  key inside the `result` JSONB, **not a column**. Rows saved before it
+  existed have no such key; `GET /api/matchmaking/[id]` reports them as
+  `engineVersion: null, stale: true` (`.kiro/specs/matchmaking-result-versioning/`).
 - **No automatic cascade on chart delete** — Prisma doesn't cascade by
   default, so `DELETE /api/unified-charts/[id]` explicitly
   `compatibilityMatch.deleteMany`s any row referencing the chart as bride
@@ -467,7 +520,8 @@ One new table. Persists an Ashtakoota (Guna Milan, 36-point) + Mangal Dosha
   to either referenced chart, returns 404 (never 403).
 - **No dedup / uniqueness constraint on `(brideChartId, groomChartId)`** —
   deliberate, not an oversight: a practitioner may legitimately re-score the
-  same pair after `MATCHMAKING_TABLES_VERSION` bumps, or want multiple
+  same pair after `MATCHMAKING_TABLES_VERSION` or
+  `MATCHMAKING_ENGINE_VERSION` bumps, or want multiple
   labeled attempts. A hard uniqueness constraint would block that.
 
 ---

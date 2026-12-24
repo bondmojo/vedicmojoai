@@ -15,12 +15,13 @@ import type { ApiClient } from './http.js'
 
 export const birthDataSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'date must be YYYY-MM-DD'),
-  time: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/, 'time must be HH:MM or HH:MM:SS (24h)'),
+  time: z.string().regex(/^\d{2}:\d{2}(:\d{2}(?:\.\d{1,6})?)?$/, 'time must be HH:MM, HH:MM:SS, or HH:MM:SS.s (24h)'),
   timezone: z.number().min(-12).max(14).describe('offset in hours, e.g. 5.5 for IST'),
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
   name: z.string().optional(),
   sunriseMode: z.enum(['precise', 'jhora']).optional(),
+  calculationProfile: z.enum(['drik_lahiri_v1', 'surya_siddhanta_makaranda_v1']).optional(),
 })
 export type BirthData = z.infer<typeof birthDataSchema>
 
@@ -54,6 +55,8 @@ export interface NormalizedChart {
   birthInput?: unknown
   /** Set for stored paste-source charts, which have no computed domains. */
   isPasteWithoutComputed?: boolean
+  /** Features /api/compute reported as unsupported for the chart's settings. */
+  unsupportedFeatures?: Array<Record<string, unknown> & { feature?: unknown }>
 }
 
 function pick(obj: Record<string, unknown>, key: string): unknown {
@@ -96,6 +99,7 @@ export async function resolveChart(
     const r = (await api.post('/api/compute', args.birthData)) as {
       chart: Record<string, unknown>
       dashaTree: unknown
+      unsupportedFeatures?: NormalizedChart['unsupportedFeatures']
     }
     const ch = r.chart
     return {
@@ -117,6 +121,7 @@ export async function resolveChart(
       pindaStrength: pick(ch, 'pindaStrength'),
       dashaTree: r.dashaTree, // top-level sibling of `chart`
       yogas: pick(ch, 'yogas'),
+      unsupportedFeatures: r.unsupportedFeatures,
     }
   }
 
@@ -159,13 +164,22 @@ interface CharaPeriodLite {
   antardashas?: { sign: string; signNumber: number; start: string; end: string }[]
 }
 
+type UnsupportedEntry = Record<string, unknown> & { feature?: unknown }
+
+function charaUnsupported(entries: UnsupportedEntry[] | undefined): UnsupportedEntry | undefined {
+  return entries?.find((entry) => entry.feature === 'chara_dasha')
+}
+
 export async function resolveCharaDasha(
   api: ApiClient,
   args: { chartId?: string; birthData?: BirthData }
-): Promise<{ name?: string; charaDasha: unknown }> {
+): Promise<{ name?: string; charaDasha: unknown; unsupported?: UnsupportedEntry }> {
   if (args.birthData) {
-    const r = (await api.post('/api/compute', args.birthData)) as { charaDasha?: unknown }
-    return { name: args.birthData.name, charaDasha: r.charaDasha ?? null }
+    const r = (await api.post('/api/compute', args.birthData)) as {
+      charaDasha?: unknown
+      unsupportedFeatures?: UnsupportedEntry[]
+    }
+    return { name: args.birthData.name, charaDasha: r.charaDasha ?? null, unsupported: charaUnsupported(r.unsupportedFeatures) }
   }
 
   if (args.chartId) {
@@ -173,7 +187,7 @@ export async function resolveCharaDasha(
     // Future-proof: use a stored charaDasha column if one ever exists.
     if (c.charaDasha) return { name: c.name as string | undefined, charaDasha: c.charaDasha }
     const birth = c.birthInput as
-      | { date?: string; time?: string; timezone?: number; latitude?: number; longitude?: number; sunriseMode?: string }
+      | { date?: string; time?: string; timezone?: number; latitude?: number; longitude?: number; sunriseMode?: string; calculationProfile?: string }
       | null
     if (c.source === 'compute' && birth?.date && birth?.time) {
       const r = (await api.post('/api/compute', {
@@ -184,8 +198,13 @@ export async function resolveCharaDasha(
         longitude: birth.longitude,
         name: c.name,
         sunriseMode: birth.sunriseMode ?? (c.sunriseMode as string | undefined) ?? 'precise',
-      })) as { charaDasha?: unknown }
-      return { name: c.name as string | undefined, charaDasha: r.charaDasha ?? null }
+        calculationProfile: birth.calculationProfile,
+      })) as { charaDasha?: unknown; unsupportedFeatures?: UnsupportedEntry[] }
+      return {
+        name: c.name as string | undefined,
+        charaDasha: r.charaDasha ?? null,
+        unsupported: charaUnsupported(r.unsupportedFeatures),
+      }
     }
     return { name: c.name as string | undefined, charaDasha: null }
   }

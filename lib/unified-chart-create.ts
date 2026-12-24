@@ -16,15 +16,23 @@ import {
   serializeDashaTree,
   type BirthPlace,
 } from '@/lib/chart-mapper'
+import { birthInputToUtcDate, normalizeBirthTime } from '@/engine/compute/time'
+import {
+  CalculationProfilePersistenceUnavailableError,
+  hasLegacyPersistedIdentity,
+  resolveCalculationSettings,
+  type CalculationProfileId,
+} from '@/engine/compute/profiles'
 
 export interface BirthDataInput {
   name: string
   date: string // YYYY-MM-DD
-  time: string // HH:MM or HH:MM:SS
+  time: string // HH:MM, HH:MM:SS, or HH:MM:SS.s
   timezone: number
   latitude: number
   longitude: number
   sunriseMode: 'precise' | 'jhora'
+  calculationProfile?: CalculationProfileId
   /** Optional UI-resolved metadata persisted inside birthInput, not used by the engine. */
   place?: BirthPlace
   /** When set, re-saving edited birth data updates this chart in place
@@ -56,8 +64,17 @@ export interface CreateUnifiedResult {
 export async function createUnifiedChartFromBirthData(
   input: BirthDataInput
 ): Promise<CreateUnifiedResult> {
-  // Normalize time to HH:MM:SS
-  const time = input.time.length === 5 ? `${input.time}:00` : input.time
+  // Only settings with a defined persisted identity may reach legacy Drik
+  // dedup; Task 6 adds settings-aware identity for the rest.
+  const { preset, settings } = resolveCalculationSettings({
+    calculationProfile: input.calculationProfile,
+    sunriseMode: input.sunriseMode,
+  })
+  if (!hasLegacyPersistedIdentity(settings)) {
+    throw new CalculationProfilePersistenceUnavailableError(preset?.id ?? null)
+  }
+
+  const time = normalizeBirthTime(input.time)
 
   // Compute the full chart via Swiss Ephemeris
   const chart = computeFullChart({
@@ -68,6 +85,7 @@ export async function createUnifiedChartFromBirthData(
     longitude: input.longitude,
     name: input.name,
     sunriseMode: input.sunriseMode,
+    calculationProfile: input.calculationProfile,
   })
 
   // Compute Vimshottari Dasha from Moon longitude
@@ -76,13 +94,12 @@ export async function createUnifiedChartFromBirthData(
     throw new Error('Moon position could not be computed')
   }
 
-  // Build birth datetime (UTC) for dasha computation
-  const [year, month, day] = input.date.split('-').map(Number)
-  const [hours, minutes, seconds] = time.split(':').map(Number)
-  const birthUtcMillis =
-    Date.UTC(year, month - 1, day, hours, minutes, seconds || 0) -
-    input.timezone * 3600 * 1000
-  const birthDate = new Date(birthUtcMillis)
+  // Build birth datetime (UTC) without truncating a supplied fractional second.
+  const birthDate = birthInputToUtcDate({
+    date: input.date,
+    time,
+    timezone: input.timezone,
+  })
 
   const dashaTree = computeVimshottari(moonPlanet.longitude, birthDate)
   const serializedDasha = serializeDashaTree(dashaTree)

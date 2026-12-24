@@ -33,12 +33,37 @@ const fail = (message: string): ToolResult => ({
   isError: true,
 })
 
+/**
+ * Typed codes for a known calculation system that does not support a feature
+ * (requirements 1.10, 4.5, 5.7). The app answers HTTP 422 with one of these.
+ */
+const UNSUPPORTED_CODES = new Set([
+  'PROFILE_TEMPORAL_CONVENTION_UNRESOLVED',
+  'PROFILE_FRACTIONAL_DASHA_UNVALIDATED',
+  'PROFILE_FEATURE_UNSUPPORTED',
+  'CALCULATION_PROFILE_UNAVAILABLE',
+])
+
+/** A structured "unsupported for these calculation settings" result — never a Drik value. */
+const unsupportedResult = (entry: Record<string, unknown>): ToolResult => ok({ unsupported: true, ...entry })
+
 /** Wrap a handler so ApiError/others become clean tool errors, not crashes. */
 function guard(fn: () => Promise<ToolResult>): Promise<ToolResult> {
   return fn().catch((err) => {
-    if (err instanceof ApiError) return fail(`${err.message} (HTTP ${err.status})`)
+    if (err instanceof ApiError) {
+      const body = err.body as Record<string, unknown> | null
+      if (err.status === 422 && body && typeof body.code === 'string' && UNSUPPORTED_CODES.has(body.code)) {
+        return unsupportedResult(body)
+      }
+      return fail(`${err.message} (HTTP ${err.status})`)
+    }
     return fail(err instanceof Error ? err.message : String(err))
   })
+}
+
+/** The structured unsupported entry /api/compute returned for `feature`, if any. */
+function unsupportedEntry(chart: NormalizedChart, feature: string): Record<string, unknown> | undefined {
+  return chart.unsupportedFeatures?.find((entry) => entry.feature === feature)
 }
 
 const CATEGORY = z.enum(['health', 'career', 'wealth', 'marriage', 'property', 'cashflow'])
@@ -122,7 +147,7 @@ export function registerTools(server: McpServer, api: ApiClient): void {
     {
       title: 'Compute a Varshaphal (annual Tajika) chart',
       description:
-        'Annual solar-return chart for a given civil year: Varsha Pravesh instant, annual chart, Muntha, Panchavargeeya Bala, and the Varshesha (year lord).',
+        'Annual solar-return chart for a given civil year: Varsha Pravesh instant, annual chart, Muntha, Panchavargeeya Bala, and the Varshesha (year lord) — the strongest office-holder aspecting the Varsha Lagna (sign-based Tajika aspect; a planet in the Lagna counts as a conjunction), with each candidate\'s Lagna aspect. annualChart.transits (Gochar, Sade Sati) is reckoned from the NATAL Moon and Lagna as of the Varsha Pravesh. dashas.natalVimshottari lists the natal MD/AD/PD running through the year; dashas.mudda is the Tajika Mudda dasha (Vimshottari compressed into the year, with antardashas).',
       inputSchema: { ...birthDataSchema.shape, varshaYear: z.number().int().min(1800).max(2399) },
     },
     async (a) => guard(async () => ok(await api.post('/api/compute/varshaphal', a)))
@@ -154,7 +179,21 @@ export function registerTools(server: McpServer, api: ApiClient): void {
   extractor('get_yogas', 'Get the deterministic named-yoga catalogue', 'Chart-wide named yogas (Pancha Mahapurusha, Raja incl. Dharma-Karmadhipati, Dhana, Viparita Harsha/Sarala/Vimala, Neechabhanga, Sunapha/Anapha/Durudhara/Kemadruma, Gaja Kesari, Budha-Aditya, Parivartana, Kartari) computed deterministically (no LLM) from planetary geometry — each entry carries participating planets/houses, a benefic flag, a coarse strength grade, and evidence (dignity, linkage, afflictions). Null on paste-source charts with no computed geometry.', (c) => ({ domain: 'yogas', value: c.yogas }))
   extractor('get_bhava_bala', 'Get Bhava Bala (house strength)', 'Per-house strength: bhavadhipati bala, dig bala, drishti bala, totals.', (c) => ({ domain: 'bhavaBala', value: c.bhavaBala }))
   extractor('get_transits', 'Get transits + Sade Sati', "Current transits (from Moon and Lagna), Sade Sati phase/periods, Ashtama/Kantaka Shani. Reflects the chart's computation time.", (c) => ({ domain: 'transits', value: c.transits }))
-  extractor('get_dasha_tree', 'Get the full Vimshottari dasha tree', 'Complete MD → AD → PD Vimshottari tree with start/end dates.', (c) => ({ domain: 'dashaTree', value: c.dashaTree }))
+  server.registerTool(
+    'get_dasha_tree',
+    {
+      title: 'Get the full Vimshottari dasha tree',
+      description: 'Complete MD → AD → PD Vimshottari tree with start/end dates. Returns a structured `unsupported` result when the chart\'s calculation system does not support it.',
+      inputSchema: { ...chartRefShape },
+    },
+    async (a) =>
+      guard(async () => {
+        const chart = await resolveChart(api, a as { chartId?: string; birthData?: any })
+        const unsupported = chart.dashaTree == null ? unsupportedEntry(chart, 'vimshottari') : undefined
+        if (unsupported) return unsupportedResult(unsupported)
+        return extractOrGuide(chart, chart.dashaTree, 'dashaTree')
+      })
+  )
 
   server.registerTool(
     'get_gochar',
@@ -257,6 +296,8 @@ export function registerTools(server: McpServer, api: ApiClient): void {
     async (a) =>
       guard(async () => {
         const chart = await resolveChart(api, a as { chartId?: string; birthData?: any })
+        const unsupported = chart.dashaTree == null ? unsupportedEntry(chart, 'vimshottari') : undefined
+        if (unsupported) return unsupportedResult(unsupported)
         const at = (a.asOf as string | undefined) ?? new Date().toISOString().slice(0, 10)
         return ok(activeDashaChain(chart.dashaTree, `${at}T12:00:00.000Z`))
       })
@@ -267,14 +308,16 @@ export function registerTools(server: McpServer, api: ApiClient): void {
     {
       title: 'Get the Jaimini Chara Dasha (sign/rasi dasha)',
       description:
-        'Chara Dasha (KN Rao / Parashara method): SIGN-based mahadashas with 12 equal antardashas each, ' +
+        'Chara Dasha (Parasara / PVR method, Jagannatha Hora-matching): SIGN-based mahadashas with 12 equal ' +
+        'antardashas each, starting from the strongest of the Lagna, Moon and Sun signs (seedSignNumber/seedRule), ' +
         'plus direction, per-sign lord + duration, and the full dated timeline. Distinct from the planet-based ' +
         'Vimshottari dasha (use get_dasha_tree for that). Pass `asOf` to also resolve the running MD/AD at a date.',
       inputSchema: { ...chartRefShape, asOf: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('YYYY-MM-DD; also return the running period at this date') },
     },
     async (a) =>
       guard(async () => {
-        const { name, charaDasha } = await resolveCharaDasha(api, a as { chartId?: string; birthData?: any })
+        const { name, charaDasha, unsupported } = await resolveCharaDasha(api, a as { chartId?: string; birthData?: any })
+        if (unsupported) return unsupportedResult({ name, ...unsupported })
         if (!charaDasha) {
           return ok({ note: 'Paste-source chart with no birth data — Chara Dasha needs planet positions. Pass birthData to compute on the fly.', charaDasha: null })
         }
