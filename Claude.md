@@ -413,7 +413,11 @@ Geometry**) live in `engine/compute/`:
 > **Calculation-settings boundary:** `engine/compute/profiles.ts` owns the
 > settings axes, presets and supported list; `engine/compute/astronomy/` binds a
 > planetary model to an observer (`drikLahiri.ts` — the extracted Swiss path,
-> bit-identical; `sssModel.ts` — standalone SSS). `computeFullChart` resolves the
+> bit-identical; `sssModel.ts` — standalone SSS). The Drik path must read the
+> library's `.se1` files: `ensureDrikEphemerisPath()` builds their folder from
+> `process.cwd()` (webpack rewrites `require.resolve()`), checks the returned
+> flags, and logs plus reports `checks.ephemeris: 'error'` in `/api/health` when
+> the library has fallen back to its less precise Moshier model. `computeFullChart` resolves the
 > settings and binds once. Drik keeps its legacy sunrise path
 > (`engine/compute/sunrise.ts`, Swiss rise or 06:00) and formulas; a model with
 > `sunrisePoints: 'model_neutral'` (SSS) uses its own `dayEvents()` and
@@ -536,6 +540,7 @@ npm run build        # Production build
 npm run start        # Start production server
 npm run lint         # ESLint (.ts/.tsx)
 npm run test         # Vitest (use `npx vitest run` for a single pass)
+npm run check:ephemeris # after a build: does the built app read the Swiss Ephemeris files? (-- https://host for a running app)
 npm run db:migrate   # prisma migrate dev
 npm run db:push      # prisma db push
 npm run db:seed      # seed model_config defaults (prisma/seed.ts)

@@ -65,6 +65,11 @@ spec-gated Tier B — see `docs/computation_varshaphal.md` §4–6.
 **Rules:**
 - Pure functions — no DB, no side effects
 - All use `swisseph-v2` for ephemeris calculations
+- The library must read its `.se1` files (`ensureDrikEphemerisPath()` in
+  `astronomy/drikLahiri.ts`). Without them it silently uses its Moshier model.
+  Build the path from `process.cwd()`; webpack rewrites `require.resolve()` and
+  `createRequire()`. Vitest is not bundled, so check the built app with
+  `npm run check:ephemeris`
 - Types defined in `engine/compute/types.ts`
 - `computeFullChart()` (index.ts) orchestrates every module and returns `ComputedChart`
 - Called by the compute API and the unified-chart ingestion routes — never by LLM agents

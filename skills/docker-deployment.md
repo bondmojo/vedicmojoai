@@ -105,5 +105,6 @@ npx prisma db seed
 ## Health Check
 
 - Endpoint: `GET /api/health`
-- Checks: DB connection, reports directory writable
+- Checks: DB connection, reports directory writable, Swiss Ephemeris files in
+  use (`checks.ephemeris`; reported only, never a 503)
 - Used by Docker HEALTHCHECK and Cloud Run readiness probe

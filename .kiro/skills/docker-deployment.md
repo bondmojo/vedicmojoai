@@ -174,5 +174,6 @@ npx prisma db seed
 
 - Endpoint: `GET /api/health`
 - Checks: DB connection, reports directory writable (the latter is skipped on
-  Vercel because database-backed reports do not require filesystem writes)
+  Vercel because database-backed reports do not require filesystem writes),
+  Swiss Ephemeris files in use (`checks.ephemeris`; reported only, never a 503)
 - Used by Docker HEALTHCHECK and Cloud Run readiness probe

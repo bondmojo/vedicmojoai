@@ -12,6 +12,7 @@
     "start": "next start",
     "lint": "eslint . --ext .ts,.tsx",
     "test": "vitest",
+    "check:ephemeris": "node scripts/check-ephemeris.mjs",
     "db:migrate": "prisma migrate dev",
     "db:push": "prisma db push",
     "db:seed": "prisma db seed",

@@ -1046,9 +1046,15 @@ Vercel (serverless)                            Supabase (PostgreSQL)
    runtime directory reads. `next.config.mjs`'s
    `experimental.outputFileTracingIncludes` now force-includes
    `node_modules/swisseph-v2/**` (the native ephemeris addon + its data
-   files, read via `swe_set_ephe_path()` in `engine/compute/transits.ts`)
+   files, read via `swe_set_ephe_path()` in
+   `engine/compute/astronomy/drikLahiri.ts`)
    and `prompts/**` (every LLM agent prompt, read by `engine/llm.ts`, plus
    `app/api/knowledge/**`'s `fs.readdir()` calls) for all `/api/**` routes.
+   Shipping the files is not enough: the path must be built from
+   `process.cwd()`, because webpack rewrites `require.resolve()`. Missing files
+   raise no error (the library falls back to its Moshier model), so check a
+   build with `npm run check:ephemeris`, or a deployment with
+   `npm run check:ephemeris -- https://<host>`.
 4. **Connection pooling.** `prisma/schema.prisma`'s `datasource` block gains
    `directUrl = env("DIRECT_URL")`. `DATABASE_URL` points at Supabase's
    transaction connection pooler (`?pgbouncer=true&connection_limit=1`) for
@@ -1064,6 +1070,9 @@ Vercel (serverless)                            Supabase (PostgreSQL)
    release, which serves until the new one is live.
 5. **Health check.** `/api/health`'s reports-directory writability check is
    bypassed (`checks.reports_dir = 'ok'`) when `process.env.VERCEL` is set.
+   `checks.ephemeris` is `error` when Drik charts are not using the Swiss
+   Ephemeris files; that reports `degraded` but stays 200. The route is
+   `force-dynamic`, so it answers per request.
 6. **MCP HTTP transport** (`POST /api/mcp`, §3.9) needed no code change — it
    was already Vercel-aware (`VEDICMOJO_INTERNAL_BASE_URL`,
    `VERCEL_AUTOMATION_BYPASS_SECRET`) — but those env vars must actually be

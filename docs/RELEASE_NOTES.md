@@ -9,6 +9,16 @@ Newest release first. Each entry covers one merge to `main`.
 
 ## Unreleased
 
+- **Drik/Lahiri charts now use the Swiss Ephemeris files.** The built app never
+  found them and silently used the library's less precise Moshier model. New
+  charts move slightly: the Moon by about 0.5″ (at most about 3″), Rahu/Ketu by
+  about 7″ (at most about 1′), and Vimshottari dates by about 1 hour (at most
+  about 10). The Lagna does not change; a sign, nakshatra or pada changes only
+  very rarely. Saved charts keep their stored values until they are loaded and
+  saved again, so the Home page, which recomputes on load, can show slightly
+  different dates from AI Analysis and Duration Analysis. `/api/health` reports
+  the ephemeris in use and now answers per request instead of from the build.
+  Check a build with `npm run check:ephemeris`.
 - **Chart Computation page fixes.** Choose the calculation system on the form as
   well as in Account. Save and Run AI Analysis now store the chart on screen:
   they are disabled after birth details change until you compute again (before,
