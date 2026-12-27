@@ -2,7 +2,7 @@
  * /unified-charts/[id] — Unified chart detail page.
  *
  * Shows chart metadata, source info, domain data availability,
- * and recent pipeline runs.
+ * and recent pipeline runs. The header also has the chart's Delete action.
  */
 
 'use client'
@@ -10,6 +10,7 @@
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
+import DeleteChartButton from '../DeleteChartButton'
 
 interface ChartDetail {
   id: string
@@ -56,7 +57,7 @@ export default function ChartDetailPage() {
 
   useEffect(() => {
     fetch(`/api/unified-charts/${chartId}`)
-      .then((res) => res.json())
+      .then((res) => (res.ok ? res.json() : null))
       .then(setChart)
       .catch(() => {})
       .finally(() => setLoading(false))
@@ -99,7 +100,7 @@ export default function ChartDetailPage() {
     <main className="min-h-screen p-8">
       <div className="max-w-5xl mx-auto">
         {/* Header */}
-        <div className="flex items-center justify-between mb-8">
+        <div className="flex flex-col gap-4 mb-8 md:flex-row md:items-center md:justify-between">
           <div>
             <h1 className="text-3xl font-bold">{chart.name}</h1>
             <div className="flex items-center gap-3 mt-2 text-gray-400 text-sm">
@@ -109,7 +110,14 @@ export default function ChartDetailPage() {
               <span>Created: {formatDate(chart.createdAt)}</span>
             </div>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <DeleteChartButton
+              chartId={chart.id}
+              chartName={chart.name}
+              // replace: Back must not return to the deleted chart
+              onDeleted={() => router.replace('/unified-charts')}
+              className="rounded-lg border border-gray-700 px-4 py-2 text-sm font-medium text-gray-400 hover:text-unfavorable hover:border-unfavorable transition-colors"
+            />
             <Link
               href={`/duration-analysis?chartId=${chart.id}`}
               className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-medium text-white hover:bg-violet-500 transition-colors whitespace-nowrap"

@@ -1,10 +1,14 @@
 /**
  * GET    /api/unified-charts/[id] — Load a single unified chart with full domain data.
  * PATCH  /api/unified-charts/[id] — Rename a unified chart.
- * DELETE /api/unified-charts/[id] — Delete a unified chart (cascades to pipeline
- *                                   runs AND duration analyses/messages).
+ * DELETE /api/unified-charts/[id] — Delete a unified chart and everything that
+ *                                   hangs off it: pipeline runs (with their wave
+ *                                   outputs, messages and report files), duration
+ *                                   analyses/messages and compatibility matches.
  */
 
+import fs from 'fs/promises'
+import path from 'path'
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { prisma } from '@/lib/db'
@@ -159,6 +163,31 @@ export async function PATCH(
   }
 }
 
+/**
+ * Best-effort removal of the on-disk report copies written by
+ * engine/renderer.ts (the database copy is already gone with its run). File
+ * names are client + date + query types, not per run, so another run can share
+ * one: a file still referenced by any run is kept.
+ */
+async function removeReportFiles(reportPaths: string[]) {
+  const reportsDir = process.env.REPORTS_DIR || path.join(process.cwd(), 'data', 'reports')
+  for (const reportPath of reportPaths) {
+    try {
+      const stillReferenced = await prisma.pipelineRun.findFirst({
+        where: { reportPath },
+        select: { id: true },
+      })
+      if (!stillReferenced) {
+        await fs.unlink(path.join(reportsDir, path.basename(reportPath)))
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        console.warn('Could not remove report file:', error)
+      }
+    }
+  }
+}
+
 export async function DELETE(
   request: NextRequest,
   { params }: { params: { id: string } }
@@ -181,15 +210,30 @@ export async function DELETE(
       )
     }
 
-    // Cascade isn't automatic with Prisma — remove dependents in FK order:
-    // duration messages → duration analyses → pipeline runs →
+    const runsWithReports = await prisma.pipelineRun.findMany({
+      where: { unifiedChartId: params.id, reportPath: { not: null } },
+      select: { reportPath: true },
+    })
+
+    // Nothing cascades in the database, and all but one of these FKs are ON
+    // DELETE RESTRICT, so dependents go first, in FK order: duration messages →
+    // duration analyses → wave outputs and run messages → pipeline runs →
     // compatibility matches (bride- and groom-side FK) → chart.
+    //
+    // A run still in progress is deleted too. Its pipeline fails at its next
+    // write to the missing row and starts no further agents.
     await prisma.$transaction([
       prisma.durationMessage.deleteMany({
         where: { analysis: { unifiedChartId: params.id } },
       }),
       prisma.durationAnalysis.deleteMany({
         where: { unifiedChartId: params.id },
+      }),
+      prisma.waveOutput.deleteMany({
+        where: { run: { unifiedChartId: params.id } },
+      }),
+      prisma.runMessage.deleteMany({
+        where: { run: { unifiedChartId: params.id } },
       }),
       prisma.pipelineRun.deleteMany({
         where: { unifiedChartId: params.id },
@@ -201,6 +245,8 @@ export async function DELETE(
         where: { id: params.id },
       }),
     ])
+
+    await removeReportFiles([...new Set(runsWithReports.map((run) => run.reportPath as string))])
 
     return NextResponse.json({ message: 'Chart deleted successfully' })
   } catch (error) {

@@ -182,7 +182,7 @@ inferred from `unified_chart.gender`.
 - `chart.chart_json` is NEVER updated after insert (immutable)
 - `chart.chart_hash = sha256(chart_json)` — duplicate detection
 - `wave_output` has unique constraint on `(run_id, agent_id)` — one row per agent per run
-- `run_message` is append-only — no UPDATE or DELETE
+- `run_message` is append-only — no UPDATE or DELETE, except when its chart is deleted
 - `pipeline_run.status` enum: `queued | running | done | failed | halted_for_review`
 - `pipeline_run` has BOTH `chart_id` (required, legacy `Chart` FK) and
   `unified_chart_id` (nullable, `UnifiedChart` FK). AI Analysis from a unified chart
@@ -193,7 +193,8 @@ inferred from `unified_chart.gender`.
   a report read depend on that path existing.
 - `unified_chart.chart_hash` = SHA-256 of canonical input (birth params for compute,
   full JSON for paste) — duplicate detection; deleting a unified chart deletes its
-  `pipeline_run` rows first (no automatic cascade in Prisma).
+  `wave_output` and `run_message` rows, then its `pipeline_run` rows, first (no
+  automatic cascade in Prisma).
 - `unified_chart.user_id` is a required FK to `user` — every chart is owned.
   Stamped from `resolveRequestUser` (`lib/auth.ts`) at create time, never
   trusted from the request body. Ownership mismatch → 404, never 403.

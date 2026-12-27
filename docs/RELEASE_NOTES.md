@@ -9,6 +9,13 @@ Newest release first. Each entry covers one merge to `main`.
 
 ## Unreleased
 
+- **Delete a saved chart.** Each card on `/unified-charts` and the chart detail
+  page have a Delete action. A confirmation names the chart and says that its AI
+  analysis runs and reports, duration analyses and matchmaking results go with
+  it. **Fix:** `DELETE /api/unified-charts/[id]` answered 500 for any chart that
+  had an AI analysis, because its wave outputs and run messages were not removed
+  first. It now removes them, and the runs' report files on disk. Opening a
+  deleted chart's page shows "Chart not found" instead of crashing.
 - **Chart Computation page fixes.** Choose the calculation system on the form as
   well as in Account. Save and Run AI Analysis now store the chart on screen:
   they are disabled after birth details change until you compute again (before,

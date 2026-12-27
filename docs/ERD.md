@@ -127,8 +127,9 @@ OpenStreetMap and loaded solely by `scripts/load-places.ts`. It is deliberately
 - **No ownership or delete dependency:** `UnifiedChart.birthInput.place` is
   optional display metadata in JSON, not a foreign key; coordinates are copied
   to the chart when saved. Consequently, `DELETE /api/unified-charts/[id]`'s
-  explicit cascade deletes duration messages, duration analyses, pipeline runs,
-  compatibility matches, and then the chart — it never deletes `Place` rows.
+  explicit cascade deletes duration messages, duration analyses, wave outputs, run
+  messages, pipeline runs, compatibility matches, and then the chart — it never
+  deletes `Place` rows.
   Re-ingesting reference data cannot orphan a chart or alter its chart hash.
 
 ## What changed in v1.5
