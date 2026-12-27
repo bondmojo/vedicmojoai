@@ -9,16 +9,6 @@ Newest release first. Each entry covers one merge to `main`.
 
 ## Unreleased
 
-- **Drik/Lahiri charts now use the Swiss Ephemeris files.** The built app never
-  found them and silently used the library's less precise Moshier model. New
-  charts move slightly: the Moon by about 0.5″ (at most about 3″), Rahu/Ketu by
-  about 7″ (at most about 1′), and Vimshottari dates by about 1 hour (at most
-  about 10). The Lagna does not change; a sign, nakshatra or pada changes only
-  very rarely. Saved charts keep their stored values until they are loaded and
-  saved again, so the Home page, which recomputes on load, can show slightly
-  different dates from AI Analysis and Duration Analysis. `/api/health` reports
-  the ephemeris in use and now answers per request instead of from the build.
-  Check a build with `npm run check:ephemeris`.
 - **Chart Computation page fixes.** Choose the calculation system on the form as
   well as in Account. Save and Run AI Analysis now store the chart on screen:
   they are disabled after birth details change until you compute again (before,
@@ -32,6 +22,16 @@ Newest release first. Each entry covers one merge to `main`.
   going back and saving updates it. Phone layouts no longer cut off charts and
   tables, chart labels no longer overlap, and dates, degrees and yoga rule names
   are written in plain words.
+- **Drik/Lahiri charts now use the Swiss Ephemeris files.** The built app never
+  found them and silently used the library's less precise Moshier model. New
+  charts move slightly: the Moon by about 0.5″ (at most about 3″), Rahu/Ketu by
+  about 7″ (at most about 1′), and Vimshottari dates by about 1 hour (at most
+  about 10). The Lagna does not change; a sign, nakshatra or pada changes only
+  very rarely. Saved charts keep their stored values until they are loaded and
+  saved again, so the Home page, which recomputes on load, can show slightly
+  different dates from AI Analysis and Duration Analysis. `/api/health` reports
+  the ephemeris in use and now answers per request instead of from the build.
+  Check a build with `npm run check:ephemeris`.
 - **Node.js 24.** The pinned Node version moves from 20.x to 24.x
   (`package.json` `engines.node`, `.nvmrc`, `Dockerfile`). Vercel discontinued
   Node 20 builds in October 2026, so every deploy failed until this change.
