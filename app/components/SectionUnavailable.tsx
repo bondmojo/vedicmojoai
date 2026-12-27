@@ -12,13 +12,15 @@ import { Component, type ReactNode } from 'react'
 export interface SectionUnavailableProps {
   /** Human-readable name of the unavailable section, e.g. "Nakshatras". */
   section: string
+  /** Why, when the calculation system does not support the section. */
+  reason?: string
 }
 
-/** Renders exactly: "{section} data is unavailable for this chart." */
-export function SectionUnavailable({ section }: SectionUnavailableProps) {
+/** Renders "{section} data is unavailable for this chart.", followed by the reason if one is given. */
+export function SectionUnavailable({ section, reason }: SectionUnavailableProps) {
   return (
     <p role="status">
-      {section} data is unavailable for this chart.
+      {section} data is unavailable for this chart.{reason ? ` ${reason}` : ''}
     </p>
   )
 }

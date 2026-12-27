@@ -22,6 +22,7 @@
 'use client'
 
 import { useEffect, useId, useState } from 'react'
+import { redirectIfSignedOut } from '@/lib/session-redirect'
 import { ChevronsUpDown } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -238,6 +239,7 @@ export default function PlacePicker({
         const res = await fetch(`/api/places?${searchParams.toString()}`, {
           signal: controller.signal,
         })
+        if (redirectIfSignedOut(res)) return
         if (!res.ok) throw new Error(`Place search failed: ${res.status}`)
 
         const data = (await res.json()) as PlaceSearchResponse
@@ -342,7 +344,7 @@ export default function PlacePicker({
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="p-0">
+      <PopoverContent className="min-w-[min(24rem,calc(100vw-2rem))] p-0">
         {/* Server-ranked results — see the file header on shouldFilter. */}
         <Command shouldFilter={false}>
           {/* Typing only moves `query`; the effect above owns the search. */}
@@ -416,7 +418,7 @@ export default function PlacePicker({
                         pushing the badge off the row. */}
                     <div className="min-w-0 flex-1">
                       <div className="truncate">{place.name}</div>
-                      <div className="truncate text-xs text-muted-foreground">
+                      <div className="break-words text-xs text-muted-foreground">
                         {formatPlaceSubtext(place)}
                       </div>
                     </div>

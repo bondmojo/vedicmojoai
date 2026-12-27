@@ -64,6 +64,21 @@ export const PLANET_ABBR: Record<string, string> = {
  */
 export const PLANET_TEXT_CLASS = 'fill-black dark:fill-white'
 
+/**
+ * Colours of the Arudha, Special Lagna and Upagraha markers. The diagram labels
+ * and the legend squares take the same colour in both themes.
+ */
+export const MARKER_FILL = {
+  arudha: 'fill-amber-700 dark:fill-amber-500',
+  specialLagna: 'fill-fuchsia-700 dark:fill-fuchsia-400',
+  upagraha: 'fill-gray-400',
+}
+export const MARKER_TEXT = {
+  arudha: 'text-amber-700 dark:text-amber-500',
+  specialLagna: 'text-fuchsia-700 dark:text-fuchsia-400',
+  upagraha: 'text-gray-400',
+}
+
 export const SIGNS_SHORT = ['Ari','Tau','Gem','Can','Leo','Vir','Lib','Sco','Sag','Cap','Aqu','Pis']
 
 /** One-letter dignity marker shown after the planet abbreviation (e.g. "Ju+", "Sa-"). */

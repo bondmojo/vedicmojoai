@@ -438,7 +438,8 @@ computing: unsupported → HTTP 422 (`lib/calculation-errors.ts`) with
 `PROFILE_TEMPORAL_CONVENTION_UNRESOLVED` (Chara Dasha, Varshaphal) or
 `PROFILE_FEATURE_UNSUPPORTED` (Gochar range, timeline, Duration Analysis for
 SSS). `POST /api/compute` returns such a sub-feature as `null` plus an
-`unsupportedFeatures` entry; MCP tools turn either into a structured
+`unsupportedFeatures` entry (it also lists `varshaphal` and `gochar_range` when
+unsupported, so the chart page can say so up front); MCP tools turn either into a structured
 `unsupported` result. Saved charts resolve settings via `lib/chart-settings.ts`
 (legacy rows → Drik). See `docs/computation_sss_makaranda.md`.
 
@@ -758,11 +759,17 @@ Net-new — the repo had zero auth infrastructure before this. **Auth.js
     ayanamsa that has no supported combination with the chosen model is
     disabled. The option lists come from the presets, so a newly admitted
     combination appears without UI changes.
-  - The Chart Computation page (`/`) sends the matching preset as
-    `calculationProfile` and shows which system it is using. A loaded saved
-    chart is always recomputed in its own stored system.
+  - The Chart Computation page (`/`) starts from that default and has the same
+    two selectors to change it for one chart, which recomputes the chart on
+    screen. It sends the matching preset as `calculationProfile`, re-reads the
+    default on window focus, and recomputes a loaded saved chart in its own
+    stored system (changing it starts a separate, unsaved chart).
   - A system whose charts cannot be saved yet (SSS until spec Task 6) is
-    view-only: Save Chart and Run AI Analysis are disabled with a note.
+    view-only: Save Chart and Run AI Analysis are disabled with a note. They are
+    also disabled while the form differs from the chart on screen.
+  - Varshaphal, Copy for AI and Gochar on that page use the birth data and
+    system of the computed chart, not the live form. Views listed in the
+    compute response's `unsupportedFeatures` are marked or hidden.
   - Validation is shared through `lib/calculation-system.ts`.
   - Deployment opt-in (`lib/calculation-availability.ts`): planetary models
     that need one (SSS: `ENABLE_SSS_CALCULATION`, default off, independent of

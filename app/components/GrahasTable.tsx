@@ -30,6 +30,8 @@ import type {
 import { planetColorClass } from '@/lib/brandColors'
 import { SectionUnavailable } from './SectionUnavailable'
 import { guardSection, isNonEmptyArray } from './sectionGuards'
+import { watchOverflow } from './watchOverflow'
+import { formatDms } from '@/lib/format-display'
 
 export interface GrahasTableProps {
   planets: PlanetPosition[]
@@ -38,15 +40,8 @@ export interface GrahasTableProps {
   /** D1 supplies the dignity column. */
   divisionalCharts?: DivisionalChart[]
   lagna: string
-}
-
-/** d°mm'ss" degree-in-sign formatter, lifted verbatim from PlanetTable.tsx. */
-function formatDMS(decimalDeg: number): string {
-  const deg = Math.floor(decimalDeg)
-  const minFloat = (decimalDeg - deg) * 60
-  const min = Math.floor(minFloat)
-  const sec = Math.round((minFloat - min) * 60)
-  return `${deg}°${min.toString().padStart(2, '0')}'${sec.toString().padStart(2, '0')}"`
+  /** Ayanamsa of the chart's calculation system. */
+  ayanamsaLabel?: string
 }
 
 /**
@@ -95,7 +90,7 @@ function KarakaCell({ entry }: { entry: CharaKaraka | undefined }) {
         </span>
         <span
           role="presentation"
-          className="invisible absolute left-1/2 top-full z-10 mt-1 w-56 -translate-x-1/2 rounded-md border border-border bg-popover px-2 py-1.5 text-left text-xs font-normal normal-case text-popover-foreground shadow-md peer-hover:visible peer-focus-visible:visible"
+          className="hidden absolute left-1/2 top-full z-10 mt-1 w-56 -translate-x-1/2 rounded-md border border-border bg-popover px-2 py-1.5 text-left text-xs font-normal normal-case text-popover-foreground shadow-md peer-hover:block peer-focus-visible:block"
         >
           {fullText}
         </span>
@@ -110,6 +105,7 @@ export default function GrahasTable({
   charaKarakas,
   divisionalCharts,
   lagna,
+  ayanamsaLabel = 'Lahiri',
 }: GrahasTableProps) {
   // Root-prop guard (R8.1): `planets` is the one prop every row is built from,
   // so an absent / null / wrongly-typed value makes the whole pane a single
@@ -144,7 +140,7 @@ export default function GrahasTable({
     <div className="rounded-lg border border-gray-700 overflow-hidden">
       <div className="bg-gray-800/50 px-4 py-3 border-b border-gray-700 space-y-1">
         <h3 className="text-sm font-semibold">Grahas</h3>
-        <p className="text-xs text-gray-500">Lagna: {lagna}{ascNak ? ` | Nak: ${ascNak.nakshatra} (P${ascNak.pada}) | Nak Lord: ${ascNak.nakshatraLord} | Sub Lord: ${ascNak.subLord}` : ''} | Sidereal (Lahiri Ayanamsa)</p>
+        <p className="text-xs text-gray-500">Lagna: {lagna}{ascNak ? ` | Nak: ${ascNak.nakshatra} (P${ascNak.pada}) | Nak Lord: ${ascNak.nakshatraLord} | Sub Lord: ${ascNak.subLord}` : ''} | Sidereal ({ayanamsaLabel} Ayanamsa)</p>
         {/* R4.1 legend — static text, no hover/click/expansion. */}
         <p className="text-xs text-gray-500">
           Graha text colour identifies the graha only — it carries no strength or dignity meaning.
@@ -162,14 +158,15 @@ export default function GrahasTable({
         </div>
       )}
 
-      <div className="overflow-x-auto">
+      <div className="scroll-cue">
+      <div ref={watchOverflow} className="overflow-x-auto">
         <table className="w-full text-sm">
           <caption className="sr-only">
             Graha positions, D1 dignity, nakshatra and chara karaka assignments
           </caption>
           <thead>
             <tr className="text-xs text-gray-400 border-b border-gray-700">
-              <th scope="col" className="px-3 py-2 text-left">Graha</th>
+              <th scope="col" className="sticky-cell px-3 py-2 text-left">Graha</th>
               <th scope="col" className="px-3 py-2 text-left">Sign</th>
               <th scope="col" className="px-3 py-2 text-right">Degree</th>
               <th scope="col" className="px-3 py-2 text-center">House</th>
@@ -199,13 +196,13 @@ export default function GrahasTable({
                 <tr key={p.planet} className="border-b border-gray-800 hover:bg-gray-800/30">
                   <th
                     scope="row"
-                    className={`px-3 py-2 text-left font-medium ${planetColorClass(p.planet)}`}
+                    className={`sticky-cell px-3 py-2 text-left font-medium ${planetColorClass(p.planet)}`}
                   >
                     {p.planet}
                   </th>
                   <td className="px-3 py-2 text-gray-300">{p.sign}</td>
                   <td className="px-3 py-2 text-right font-mono text-gray-300">
-                    {formatDMS(p.degreeInSign)}
+                    {formatDms(p.degreeInSign)}
                   </td>
                   <td className="px-3 py-2 text-center">
                     <span className="inline-flex items-center justify-center w-6 h-6 rounded bg-gray-700 text-xs font-medium">
@@ -215,7 +212,7 @@ export default function GrahasTable({
                   <td className="px-3 py-2 text-center">
                     {p.retrograde && <span className="text-amber-400 font-bold text-xs">R</span>}
                   </td>
-                  <td className="px-3 py-2 text-gray-300">{d1Placement?.dignity ?? ''}</td>
+                  <td className="px-3 py-2 text-gray-300 capitalize">{d1Placement?.dignity?.replace(/_/g, ' ') ?? ''}</td>
                   <td className="px-3 py-2 text-gray-300">{nak?.nakshatra ?? ''}</td>
                   <td className="px-3 py-2 text-center">
                     {nak ? (
@@ -245,6 +242,7 @@ export default function GrahasTable({
             })}
           </tbody>
         </table>
+      </div>
       </div>
     </div>
   )

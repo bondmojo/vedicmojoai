@@ -145,6 +145,11 @@ export async function POST(request: NextRequest) {
       return computeCharaDasha(chart.planets, chart.lagnaSignNumber, birthDate)
     }, unsupportedFeatures)
 
+    // Views the chart page offers through other routes, so it can say up front
+    // that they are unavailable instead of letting the request fail.
+    computeOrUnsupported(() => assertFeatureSupported(settings, 'varshaphal'), unsupportedFeatures)
+    computeOrUnsupported(() => assertFeatureSupported(settings, 'gochar_range'), unsupportedFeatures)
+
     // Serialize dasha tree (convert Dates to ISO strings)
     const serializedDasha = dashaTree && {
       balance_years: dashaTree.balance_years,
@@ -210,7 +215,7 @@ export async function GET() {
       chart: 'Full computed chart (planets, divisional charts, nakshatras, karakas, ashtakavarga)',
       dashaTree: 'Vimshottari dasha tree (mahadashas, antardashas, pratyantardashas), or null when unsupported',
       charaDasha: 'Jaimini Chara Dasha, or null when unsupported',
-      unsupportedFeatures: 'Present when a dasha is unsupported for the settings: [{ feature, code, error, calculationProfile }]',
+      unsupportedFeatures: 'Present when a dasha or view is unsupported for the settings: [{ feature, code, error, calculationProfile }]',
     },
   })
 }

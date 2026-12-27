@@ -397,8 +397,10 @@ scientific features.
     `User.defaultCalculationSystem`, with unsupported combinations disabled.
     The Chart Computation page computes with it and shows which system is
     active. A loaded saved chart is recomputed in its own system. SSS results
-    are view-only (Save and AI Analysis disabled) until Task 6. Still open: a
-    per-chart selector and the "generate as separate chart" flow on the form.
+    are view-only (Save and AI Analysis disabled) until Task 6.
+    *(2026-12-22.)* The chart form has per-chart planetary-model and ayanamsa
+    selectors that recompute in place, and unsupported views are marked from
+    `unsupportedFeatures`. Still open: the "generate as separate chart" flow.
   - [~] 8.3 Replace universal Lahiri wording in chart tables, Dasha, Gochar,
     reports, Copy-for-AI, API responses, and MCP descriptions with profile-driven
     labels.

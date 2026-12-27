@@ -18,6 +18,7 @@ import type { Yoga, YogaEvidence } from '@/engine/compute/types'
 import { planetChipClass, planetColorClass } from '@/lib/brandColors'
 import { SectionUnavailable } from './SectionUnavailable'
 import { guardSection } from './sectionGuards'
+import { dignityText } from '@/lib/format-display'
 import { groupYogas } from './yogaGrouping'
 
 export interface YogasViewProps {
@@ -38,6 +39,33 @@ const STRENGTH_STYLE: Record<Yoga['strength'], { label: string; className: strin
   strong: { label: 'Strong', className: 'text-favorable bg-favorable-muted border-favorable/40' },
   moderate: { label: 'Moderate', className: 'text-cautionary bg-cautionary-muted border-cautionary/40' },
   weak: { label: 'Weak', className: 'text-unfavorable bg-unfavorable-muted border-unfavorable/40' },
+}
+
+/** Rule ids whose words do not read as a name on their own. */
+const RULE_LABEL: Record<string, string> = {
+  'raja.dka': 'Raja yoga: 9th and 10th lords linked (Dharma-Karmadhipati)',
+  'raja.kendra_trikona': 'Raja yoga: a kendra lord and a trikona lord linked',
+  'dhana.association': 'Dhana yoga: wealth-house lords linked',
+  'kartari.shubha': 'Shubha Kartari: hemmed by benefics',
+  'kartari.papa': 'Papa Kartari: hemmed by malefics',
+}
+
+/** "combination.gaja_kesari" -> "Gaja kesari (combination)". */
+function ruleLabel(rule: string): string {
+  const known = RULE_LABEL[rule]
+  if (known) return known
+  const [family, ...rest] = rule.split('.')
+  const name = rest.join(' ') || family
+  const words = categoryLabel(name.replace(/_/g, ' '))
+  return rest.length > 0 ? `${words} (${family.replace(/_/g, ' ')})` : words
+}
+
+const LINKAGE_LABEL: Record<string, string> = {
+  conjunction: 'Conjunction',
+  graha_aspect: 'Planetary aspect',
+  rashi_aspect: 'Sign aspect',
+  parivartana: 'Exchange of signs',
+  placement: 'Placement',
 }
 
 /** `evidence.afflictions[].kind` -> display text (R7.5). */
@@ -71,12 +99,12 @@ function EvidenceDetails({ evidence }: { evidence: YogaEvidence }) {
       <div className="mt-2 space-y-2 pl-3 border-l border-gray-700 text-gray-400">
         <p>
           <span className="text-gray-500">Rule: </span>
-          {evidence.rule}
+          {ruleLabel(evidence.rule)}
         </p>
         {evidence.linkage && (
           <p>
             <span className="text-gray-500">Linkage: </span>
-            {evidence.linkage}
+            {LINKAGE_LABEL[evidence.linkage] ?? evidence.linkage}
           </p>
         )}
         {ownedHousesEntries.length > 0 && (
@@ -97,7 +125,7 @@ function EvidenceDetails({ evidence }: { evidence: YogaEvidence }) {
             <ul className="list-none">
               {dignityEntries.map(([planet, dignity]) => (
                 <li key={planet}>
-                  <span className={planetColorClass(planet)}>{planet}</span>: {dignity}
+                  <span className={planetColorClass(planet)}>{planet}</span>: {dignityText(String(dignity))}
                 </li>
               ))}
             </ul>
@@ -227,8 +255,8 @@ export default function YogasView({ yogas }: YogasViewProps) {
             <span className="text-gray-500 font-normal">({group.yogas.length})</span>
           </h3>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-            {group.yogas.map((yoga) => (
-              <YogaEntryCard key={yoga.key} yoga={yoga} />
+            {group.yogas.map((yoga, index) => (
+              <YogaEntryCard key={`${yoga.key}-${index}`} yoga={yoga} />
             ))}
           </div>
         </div>

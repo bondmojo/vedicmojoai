@@ -9,6 +9,7 @@
 'use client'
 
 import NorthIndianChart from './NorthIndianChart'
+import { formatUtcInstant } from '@/lib/format-display'
 import { SectionUnavailable } from './SectionUnavailable'
 import type { ChartData, ChartPlanet } from './chartTypes'
 
@@ -36,6 +37,8 @@ export interface GocharChartsProps {
   asOf: string
   transits: CurrentGocharPlanet[]
   ascendantTransits?: CurrentAscendantTransit[]
+  /** Ayanamsa of the chart's calculation system. */
+  ayanamsaLabel?: string
 }
 
 function isSignNumber(value: unknown): value is number {
@@ -96,6 +99,7 @@ export default function GocharCharts({
   asOf,
   transits,
   ascendantTransits,
+  ayanamsaLabel = 'Lahiri',
 }: GocharChartsProps) {
   if (!isNatalD1(natalD1) || !Array.isArray(transits)) {
     return <SectionUnavailable section="Gochar charts" />
@@ -115,17 +119,17 @@ export default function GocharCharts({
   ]
 
   return (
-    <section className="rounded-lg border border-gray-700 bg-gray-900/30 p-4" aria-labelledby="gochar-charts-heading">
+    <section className="rounded-lg border border-gray-700 bg-gray-900/30 p-2 sm:p-4" aria-labelledby="gochar-charts-heading">
       <div className="mb-4 space-y-1">
         <h3 id="gochar-charts-heading" className="text-sm font-semibold">Current Gochar charts</h3>
         <p className="text-xs text-gray-500">
-          Lahiri sidereal positions at <time dateTime={asOf}>{asOf}</time> (UTC). Transit Moment Chart uses the moving Ascendant at this instant and birthplace; the Lagna and Moon charts use their natal references.
+          {ayanamsaLabel} sidereal positions at <time dateTime={asOf}>{formatUtcInstant(asOf)}</time>. Transit Moment Chart uses the moving Ascendant at this instant and birthplace; the Lagna and Moon charts use their natal references.
         </p>
       </div>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <NorthIndianChart chart={{ ...natalD1, name: 'Natal Rāśi', shortName: 'D1' }} size={260} />
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <NorthIndianChart chart={{ ...natalD1, name: 'Natal Rāśi', shortName: 'D1' }} size={440} />
         {transitCharts.map((chart, index) => chart ? (
-          <NorthIndianChart key={chart.name} chart={chart} size={260} />
+          <NorthIndianChart key={chart.name} chart={chart} size={440} />
         ) : (
           <div key={index} className="rounded-xl border border-gray-700 p-3 text-xs text-gray-500" role="status">
             {index === 0 ? 'Transit Moment Chart data is unavailable.' : 'Gochar chart data is unavailable.'}

@@ -151,8 +151,8 @@ function placeNorth(cells: BinduCell[], lagnaSignNumber?: number): PlacedCell[] 
 
 // ─── Cell rendering ──────────────────────────────────────────────────────────
 
-const CELL_W = 68
-const CELL_H = 34
+const CELL_W = 72
+const CELL_H = 48
 
 function BinduCellGroup({
   placed,
@@ -188,20 +188,20 @@ function BinduCellGroup({
       />
       <text
         x={cx}
-        y={cy - 7}
+        y={cy - 11}
         textAnchor="middle"
         dominantBaseline="central"
-        fontSize="9"
+        fontSize="17"
         className="fill-gray-500 dark:fill-gray-400"
       >
         {cell.label}
       </text>
       <text
         x={cx}
-        y={cy + 7}
+        y={cy + 10}
         textAnchor="middle"
         dominantBaseline="central"
-        fontSize="13"
+        fontSize="24"
         fontWeight="600"
         fill="currentColor"
         className={textClass}
@@ -257,7 +257,7 @@ export default function BinduChart({
   style,
   reckoning,
   cells,
-  size = 220,
+  size = 320,
   caption,
   lagnaSignNumber,
 }: BinduChartProps) {
@@ -275,7 +275,7 @@ export default function BinduChart({
         width={size}
         height={size}
         className="block mx-auto"
-        style={{ maxWidth: '100%', aspectRatio: '1 / 1' }}
+        style={{ maxWidth: '100%', height: 'auto', aspectRatio: '1 / 1' }}
         preserveAspectRatio="xMidYMid meet"
       >
         <rect width={viewBoxSize} height={viewBoxSize} className="fill-white dark:fill-[#111827]" rx={4} />

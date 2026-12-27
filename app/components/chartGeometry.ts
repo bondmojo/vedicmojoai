@@ -46,27 +46,42 @@ export const NORTH_CELL: Record<number, [number, number]> = {
   12: [NORTH_M + 118, 58],     // top-right upper triangle
 }
 
-const NORTH_SIGN_PAD = 22 // padding from outer edge
+/**
+ * Where each house's labels go: the largest rectangle that sits well inside the
+ * house's diamond or triangle.
+ */
+export const NORTH_BOX: Record<number, { cx: number; cy: number; w: number; h: number }> = {
+  1:  { cx: 240, cy: 124, w: 150, h: 90 },
+  2:  { cx: 120, cy: 38,  w: 124, h: 58 },
+  3:  { cx: 40,  cy: 120, w: 72,  h: 120 },
+  4:  { cx: 120, cy: 240, w: 150, h: 90 },
+  5:  { cx: 40,  cy: 360, w: 72,  h: 120 },
+  6:  { cx: 120, cy: 442, w: 124, h: 58 },
+  7:  { cx: 240, cy: 356, w: 150, h: 90 },
+  8:  { cx: 360, cy: 442, w: 124, h: 58 },
+  9:  { cx: 440, cy: 360, w: 72,  h: 120 },
+  10: { cx: 360, cy: 240, w: 150, h: 90 },
+  11: { cx: 440, cy: 120, w: 72,  h: 120 },
+  12: { cx: 360, cy: 38,  w: 124, h: 58 },
+}
 
 /**
- * Sign-number label positions (small, faded, at the vertex of each cell
- * farthest from the chart center), keyed by house 1–12.
+ * Sign-number label positions (small, faded, at the tip of each house nearest
+ * the chart centre, clear of the labels), keyed by house 1–12.
  */
 export const NORTH_SIGN_POS: Record<number, [number, number]> = {
-  // Rhombus houses: at the diamond vertex (inner tip toward center)
-  1:  [NORTH_M, NORTH_SIGN_PAD + 10],
-  4:  [NORTH_SIGN_PAD + 10, NORTH_M],
-  7:  [NORTH_M, CANVAS - NORTH_SIGN_PAD - 10],
-  10: [CANVAS - NORTH_SIGN_PAD - 10, NORTH_M],
-  // Triangle houses: at the outer corner vertex of each triangle
-  2:  [NORTH_SIGN_PAD + 40, NORTH_SIGN_PAD],
-  3:  [NORTH_SIGN_PAD, NORTH_SIGN_PAD + 40],
-  5:  [NORTH_SIGN_PAD, CANVAS - NORTH_SIGN_PAD - 40],
-  6:  [NORTH_SIGN_PAD + 40, CANVAS - NORTH_SIGN_PAD],
-  8:  [CANVAS - NORTH_SIGN_PAD - 40, CANVAS - NORTH_SIGN_PAD],
-  9:  [CANVAS - NORTH_SIGN_PAD, CANVAS - NORTH_SIGN_PAD - 40],
-  11: [CANVAS - NORTH_SIGN_PAD, NORTH_SIGN_PAD + 40],
-  12: [CANVAS - NORTH_SIGN_PAD - 40, NORTH_SIGN_PAD],
+  1:  [240, 220],
+  2:  [120, 102],
+  3:  [102, 120],
+  4:  [220, 240],
+  5:  [102, 360],
+  6:  [120, 378],
+  7:  [240, 260],
+  8:  [360, 378],
+  9:  [378, 360],
+  10: [260, 240],
+  11: [378, 120],
+  12: [360, 102],
 }
 
 // ─── South Indian (4×4 grid) layout ─────────────────────────────────

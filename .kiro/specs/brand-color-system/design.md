@@ -203,11 +203,11 @@ Hue separations: MD↔AD = 62°, AD↔PD = 130°, MD↔PD = 192° — all exceed
 
 | Token | Dark Mode RGB | Light Mode RGB | HSL Hue | Visual |
 |-------|--------------|----------------|---------|--------|
-| `--color-planet-sun` | `251 146 60` | `194 88 10` | 25° | Orange — solar fire |
+| `--color-planet-sun` | `251 146 60` | `170 76 8` | 25° | Orange — solar fire |
 | `--color-planet-moon` | `203 213 225` | `51 65 85` | 215° | Slate — cool lunar |
 | `--color-planet-mars` | `248 113 113` | `185 28 28` | 0° | Red — martial energy |
-| `--color-planet-mercury` | `74 222 128` | `21 128 61` | 145° | Green — mercurial intellect |
-| `--color-planet-jupiter` | `250 204 21` | `161 130 7` | 48° | Yellow-gold — guru wisdom |
+| `--color-planet-mercury` | `74 222 128` | `20 116 56` | 145° | Green — mercurial intellect |
+| `--color-planet-jupiter` | `250 204 21` | `128 100 4` | 48° | Yellow-gold — guru wisdom |
 | `--color-planet-venus` | `244 114 182` | `190 24 93` | 330° | Pink — venusian beauty |
 | `--color-planet-saturn` | `96 165 250` | `30 86 160` | 213° | Blue — saturnine depth |
 | `--color-planet-rahu` | `156 163 175` | `75 85 99` | 220° | Gray — shadow node |

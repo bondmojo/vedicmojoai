@@ -4,6 +4,8 @@
 
 'use client'
 
+import { formatDms } from '@/lib/format-display'
+
 const PLANET_COLORS: Record<string, string> = {
   Sun: 'text-orange-400',
   Moon: 'text-slate-300',
@@ -25,14 +27,6 @@ interface Planet {
   house: number
   retrograde: boolean
   speed: number
-}
-
-function formatDMS(decimalDeg: number): string {
-  const deg = Math.floor(decimalDeg)
-  const minFloat = (decimalDeg - deg) * 60
-  const min = Math.floor(minFloat)
-  const sec = Math.round((minFloat - min) * 60)
-  return `${deg}°${min.toString().padStart(2, '0')}'${sec.toString().padStart(2, '0')}"`
 }
 
 export default function PlanetTable({ planets, lagna }: { planets: Planet[]; lagna: string }) {
@@ -63,7 +57,7 @@ export default function PlanetTable({ planets, lagna }: { planets: Planet[]; lag
                 </td>
                 <td className="px-4 py-2 text-gray-300">{p.sign}</td>
                 <td className="px-4 py-2 text-right font-mono text-gray-300">
-                  {formatDMS(p.degreeInSign)}
+                  {formatDms(p.degreeInSign)}
                 </td>
                 <td className="px-4 py-2 text-center">
                   <span className="inline-flex items-center justify-center w-6 h-6 rounded bg-gray-700 text-xs font-medium">

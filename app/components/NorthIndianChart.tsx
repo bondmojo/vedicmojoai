@@ -18,8 +18,9 @@
  */
 'use client'
 
-import { PLANET_ABBR, PLANET_TEXT_CLASS, SIGNS_SHORT, ChartData, dignitySuffix } from './chartTypes'
-import { CANVAS, NORTH_LINES, NORTH_CELL, NORTH_SIGN_POS } from './chartGeometry'
+import { PLANET_ABBR, PLANET_TEXT_CLASS, MARKER_FILL, ChartData, dignitySuffix } from './chartTypes'
+import { CANVAS, NORTH_LINES, NORTH_BOX, NORTH_SIGN_POS } from './chartGeometry'
+import { layoutLabels } from './chartLabels'
 
 const S = CANVAS
 const M = S / 2 // 240
@@ -27,18 +28,9 @@ const M = S / 2 // 240
 // Structure lines: outer square, 2 diagonals, inner diamond. No midlines.
 const LINES = NORTH_LINES
 
-// Cell centroids (counter-clockwise from top). Corner triangles nudged
-// slightly toward center so text fits.
-const CELL = NORTH_CELL
-
 // ─── Cell content ──────────────────────────────────────────────────
 
-/**
- * `color` is an inline hex `fill` for the fixed-hue Arudha/Special-Lagna/
- * Upagraha markers; `className` is the theme-responsive Tailwind class for
- * planet cells (`PLANET_TEXT_CLASS`) — exactly one of the two is set.
- */
-interface Item { label: string; color?: string; className?: string }
+interface Item { label: string; className: string }
 
 function getCellItems(house: number, chart: ChartData): Item[] {
   const items: Item[] = []
@@ -52,48 +44,38 @@ function getCellItems(house: number, chart: ChartData): Item[] {
   }
   if (chart.arudhaPadas) {
     for (const ap of chart.arudhaPadas) {
-      if (ap.house_in_chart === house) items.push({ label: ap.abbr, color: '#f59e0b' })
+      if (ap.house_in_chart === house) items.push({ label: ap.abbr, className: MARKER_FILL.arudha })
     }
   }
   if (chart.specialLagnas) {
     for (const sl of chart.specialLagnas) {
-      if (sl.house === house) items.push({ label: sl.abbr, color: '#e879f9' })
+      if (sl.house === house) items.push({ label: sl.abbr, className: MARKER_FILL.specialLagna })
     }
   }
   if (chart.upagrahas) {
     for (const ug of chart.upagrahas) {
-      if (ug.house === house) items.push({ label: `(${ug.abbr})`, color: '#9ca3af' })
+      if (ug.house === house) items.push({ label: `(${ug.abbr})`, className: MARKER_FILL.upagraha })
     }
   }
   return items
 }
 
-function CellText({ house, chart, cx, cy }: { house: number; chart: ChartData; cx: number; cy: number }) {
+function CellText({ house, chart }: { house: number; chart: ChartData }) {
   const items = getCellItems(house, chart)
   if (items.length === 0) return null
 
-  const LH = 15, COL_W = 26
-  const COLS = Math.min(items.length, 3)
-  const rows: Item[][] = []
-  for (let i = 0; i < items.length; i += COLS) rows.push(items.slice(i, i + COLS))
-
-  const totalH = rows.length * LH
-  const startY = cy - totalH / 2 + LH / 2
+  const { fontSize, positions } = layoutLabels(items.map((item) => item.label), NORTH_BOX[house])
 
   return (
     <>
-      {rows.map((row, ri) => {
-        const rowW = row.length * COL_W
-        const startX = cx - rowW / 2 + COL_W / 2
-        return row.map((item, ci) => (
-          <text key={`${house}-${ri}-${ci}`}
-            x={startX + ci * COL_W} y={startY + ri * LH}
-            textAnchor="middle" dominantBaseline="central"
-            fontSize="12" fontWeight="500" fill={item.color} className={item.className}>
-            {item.label}
-          </text>
-        ))
-      })}
+      {items.map((item, i) => (
+        <text key={`${house}-${i}`}
+          x={positions[i].x} y={positions[i].y}
+          textAnchor="middle" dominantBaseline="central"
+          fontSize={fontSize} fontWeight="500" className={item.className}>
+          {item.label}
+        </text>
+      ))}
     </>
   )
 }
@@ -112,33 +94,15 @@ export default function NorthIndianChart({
   // Sign number occupying a house
   const houseSign = (h: number) => ((chart.lagnaSignNumber - 1 + h - 1) % 12) + 1
 
-  // Sign number label positions — placed at the VERTEX (corner) of each
-  // triangle cell that is farthest from the chart center, so numbers never
-  // overlap with planet/nakshatra content (which clusters at the centroid).
-  // For rhombus houses, placed at the inner diamond vertex closest to center.
-  //
-  // Triangle vertex positions (outer corners):
-  //   H2:  shares corner (0,0) with H3 — place near top-left corner
-  //   H3:  shares corner (0,0) with H2 — place near top-left corner
-  //   H5:  shares corner (0,480) with H6
-  //   H6:  shares corner (0,480) with H5
-  //   H8:  shares corner (480,480) with H9
-  //   H9:  shares corner (480,480) with H8
-  //   H11: shares corner (480,0) with H12
-  //   H12: shares corner (480,0) with H11
-  //
-  // Each pair shares a corner, so offset slightly along the edge they own.
-  const signLabelPos = (h: number): [number, number] => NORTH_SIGN_POS[h]
-
   return (
-    <div className="rounded-xl border border-border bg-card p-3 shadow-sm">
+    <div className="rounded-xl border border-border bg-card p-1 sm:p-3 shadow-sm">
       <div className="flex items-center justify-between mb-2">
         <h3 className="text-sm font-semibold text-ink">{chart.shortName} — {chart.name}</h3>
         <span className="text-xs text-gray-500">Lagna: {chart.lagna}</span>
       </div>
 
       <svg viewBox={`0 0 ${S} ${S}`} width={size} height={size}
-        className="block mx-auto" style={{ maxWidth: '100%', aspectRatio: '1 / 1' }}
+        className="block mx-auto" style={{ maxWidth: '100%', height: 'auto', aspectRatio: '1 / 1' }}
         preserveAspectRatio="xMidYMid meet">
 
         <rect width={S} height={S} className="fill-white dark:fill-[#111827]" rx={4} />
@@ -149,12 +113,12 @@ export default function NorthIndianChart({
 
         {/* Sign numbers (small, faded, at inner tip of each house) */}
         {houses.map((h) => {
-          const [sx, sy] = signLabelPos(h)
+          const [sx, sy] = NORTH_SIGN_POS[h]
           const sn = houseSign(h)
           return (
             <text key={`sign-${h}`} x={sx} y={sy}
               textAnchor="middle" dominantBaseline="central"
-              fontSize="10" fill="#4b5563">
+              fontSize="14" className="fill-gray-500">
               {sn}
             </text>
           )
@@ -162,17 +126,13 @@ export default function NorthIndianChart({
 
         {/* Lagna marker on H1 */}
         <g>
-          <rect x={M - 18} y={CELL[1][1] - 40} width={36} height={15} rx={3} fill="#4f46e5" />
-          <text x={M} y={CELL[1][1] - 32} textAnchor="middle" dominantBaseline="central"
-            fontSize="9" fontWeight="bold" fill="white">Asc</text>
+          <rect x={M - 20} y={28} width={40} height={18} rx={3} fill="#4f46e5" />
+          <text x={M} y={37} textAnchor="middle" dominantBaseline="central"
+            fontSize="13" fontWeight="bold" fill="white">Asc</text>
         </g>
 
         {/* Planet / arudha / special-lagna content */}
-        {houses.map((h) => {
-          const [cx, cy] = CELL[h]
-          const adjCy = h === 1 ? cy + 8 : cy
-          return <CellText key={h} house={h} chart={chart} cx={cx} cy={adjCy} />
-        })}
+        {houses.map((h) => <CellText key={h} house={h} chart={chart} />)}
       </svg>
 
       {/* Sign legend line */}
