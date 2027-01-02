@@ -5,7 +5,7 @@
  *   "Compute" — birth data form (Path A, `./ComputeForm`)
  *   "Paste"   — ChartInputV1 JSON textarea (Path B)
  *
- * Below the ingestion UI: chart list with "Run AI Analysis" button.
+ * Below the ingestion UI: chart list with rename, delete and "Run AI Analysis".
  *
  * A page module may only export `default` plus Next's reserved names, so no
  * component here is exported for tests — `ComputeForm` lives in its own module.
@@ -13,9 +13,10 @@
 
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import ComputeForm from './ComputeForm'
+import DeleteChartButton from './DeleteChartButton'
 
 // ─── Types ──────────────────────────────────────────────────────────
 
@@ -41,6 +42,8 @@ export default function UnifiedChartsPage() {
   const [charts, setCharts] = useState<UnifiedChartSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [activeTab, setActiveTab] = useState<Tab>('compute')
+  const [lastDeleted, setLastDeleted] = useState<UnifiedChartSummary | null>(null)
+  const listHeadingRef = useRef<HTMLHeadingElement>(null)
 
   const loadCharts = useCallback(async () => {
     try {
@@ -56,6 +59,17 @@ export default function UnifiedChartsPage() {
   useEffect(() => {
     loadCharts()
   }, [loadCharts])
+
+  // The deleted card took the focused button with it; keep keyboard and
+  // screen-reader users at the list instead of the top of the page.
+  useEffect(() => {
+    if (lastDeleted) listHeadingRef.current?.focus()
+  }, [lastDeleted])
+
+  function handleDeleted(deleted: UnifiedChartSummary) {
+    setCharts((current) => current.filter((chart) => chart.id !== deleted.id))
+    setLastDeleted(deleted)
+  }
 
   return (
     <main className="min-h-screen p-8">
@@ -97,7 +111,12 @@ export default function UnifiedChartsPage() {
         </div>
 
         {/* ─── Chart List ──────────────────────────────────────── */}
-        <h2 className="text-xl font-semibold mb-4">Saved Charts</h2>
+        <h2 ref={listHeadingRef} tabIndex={-1} className="text-xl font-semibold mb-4 outline-none">
+          Saved Charts
+        </h2>
+        <p role="status" className={lastDeleted ? 'mb-4 text-sm text-gray-400' : 'sr-only'}>
+          {lastDeleted && <>Deleted &ldquo;{lastDeleted.name}&rdquo;.</>}
+        </p>
 
         {loading ? (
           <p className="text-gray-500">Loading...</p>
@@ -114,6 +133,7 @@ export default function UnifiedChartsPage() {
                 onAnalyze={() => router.push(`/unified-charts/${chart.id}/analyze`)}
                 onView={() => router.push(`/unified-charts/${chart.id}`)}
                 onChanged={loadCharts}
+                onDeleted={() => handleDeleted(chart)}
               />
             ))}
           </div>
@@ -223,11 +243,13 @@ function ChartCard({
   onAnalyze,
   onView,
   onChanged,
+  onDeleted,
 }: {
   chart: UnifiedChartSummary
   onAnalyze: () => void
   onView: () => void
   onChanged: () => void
+  onDeleted: () => void
 }) {
   const [editing, setEditing] = useState(false)
   const [nameDraft, setNameDraft] = useState(chart.name)
@@ -258,7 +280,7 @@ function ChartCard({
 
   return (
     <div className="rounded-lg border border-gray-700 bg-gray-800/50 p-4 hover:border-gray-600 transition-all">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex-1 min-w-0">
           {editing ? (
             <div className="flex items-center gap-2">
@@ -316,7 +338,13 @@ function ChartCard({
             )}
           </div>
         </div>
-        <div className="flex items-center gap-2 ml-4">
+        <div className="flex items-center gap-2 self-end sm:ml-4 sm:self-auto">
+          <DeleteChartButton
+            chartId={chart.id}
+            chartName={chart.name}
+            onDeleted={onDeleted}
+            className="rounded px-3 py-2 text-sm font-medium text-gray-400 hover:text-unfavorable transition-colors"
+          />
           <button
             onClick={onAnalyze}
             className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500 transition-colors whitespace-nowrap"

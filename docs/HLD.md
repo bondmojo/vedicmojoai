@@ -320,8 +320,8 @@ pipeline engine, and report renderer all in one project, one language, one deplo
 | Chart Compute (home) | `/` | Real-time chart computation from birth data + Save/Load computed charts. Birth location is resolved through the shared `PlacePicker` (offline Indian-settlement search) or retained manual coordinates; the selected place fills visible coordinates and can be replaced by manual entry. **10 tabs:** Summary · Grahas · Divisional Charts · Ashtakavarga · **Yogas** · Dasha (Vimshottari) · Chara Dasha · Transits · Pinda Strength · **Varshaphal** (annual solar-return chart per year). Transits → Gochar shows natal D1, a JHora-style Transit Moment Chart from the moving Ascendant at the snapshot moment/place, and Gochar charts from birth Lagna and natal Moon; it also provides a Moon-opt-in UTC date-range form. Vimshottari PD rows expose the same range in a single expandable **View Gochar** panel using their exact UTC bounds. Was 11 — Planets + Nakshatras + Karakas merged into one **Grahas** tab and **Yogas** added after Ashtakavarga (`chart-ui-enhancements` spec) |
 | Run Progress | `/runs/[id]` | Live SSE stream — per-agent status, token count, cost running total |
 | Report Viewer | `/runs/[id]/report` | Tabbed HTML report: Health / Wealth / Career / Marriage / Property / Dasha |
-| Unified Charts | `/unified-charts` | Generate Chart hub — list unified charts (compute + paste), filter, open |
-| Unified Chart Detail | `/unified-charts/[id]` | Full domain view of a unified chart + run history |
+| Unified Charts | `/unified-charts` | Generate Chart hub — list unified charts (compute + paste), filter, open, rename, delete (with confirmation) |
+| Unified Chart Detail | `/unified-charts/[id]` | Full domain view of a unified chart + run history; delete (with confirmation) returns to the list |
 | Unified Chart Analyze | `/unified-charts/[id]/analyze` | AI Analysis launcher — query-type + agent selection, model override, 202 redirect |
 | Duration Analysis Form | `/duration-analysis` | Date range + category + optional symptoms + question → launches 3-agent pipeline |
 | Duration Analysis Results | `/duration-analysis/[id]` | Live SSE progress, period table (DA-1), symptom gate, DA-3 forecast, follow-up chat |
@@ -346,7 +346,7 @@ pipeline engine, and report renderer all in one project, one language, one deplo
 | `/api/unified-charts` | GET | List unified charts (filters: `search`, `lagna`, `source`) + run counts |
 | `/api/unified-charts/from-compute` | POST | **Generate Chart (Path A)** — compute from birth data, persist as `source="compute"` (shared creator: `lib/unified-chart-create.ts`) |
 | `/api/unified-charts/from-paste` | POST | **Generate Chart (Path B)** — validate + persist pasted `ChartInputV1` as `source="paste"` |
-| `/api/unified-charts/[id]` | GET, PATCH, DELETE | Load full domain data / rename / delete (cascades pipeline runs + duration analyses) |
+| `/api/unified-charts/[id]` | GET, PATCH, DELETE | Load full domain data / rename / delete (also removes its pipeline runs with their wave outputs, messages and report files, its duration analyses and its compatibility matches; a run in progress stops at its next database write) |
 | `/api/unified-charts/[id]/analyze` | POST | **AI Analysis** — start pipeline on a unified chart (202 + run_id); skips Wave 1 for compute source |
 | `/api/duration-analysis` | POST | **Duration Analysis** — create run for date range + category (202 + analysisId) |
 | `/api/duration-analysis/[id]` | GET | Full Duration Analysis record with all agent outputs and messages |

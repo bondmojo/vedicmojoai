@@ -507,8 +507,11 @@ docs/           ERD.md, HLD.md, DFD.md, computation_*.md, USER_STORIES
   `unifiedChartId` (`UnifiedChart` FK). AI Analysis from a unified chart ensures a
   matching `Chart` exists by `chartHash`, then sets both.
 - **All chart CRUD goes through `UnifiedChart`** — the compute page's Save/Load,
-  delete and renames (`PATCH /api/unified-charts/[id]`) from the Charts pages,
-  and every pipeline read.
+  renames (`PATCH /api/unified-charts/[id]`) and deletes from the Charts pages,
+  and every pipeline read. Delete is on the chart list and detail pages
+  (`app/unified-charts/DeleteChartButton.tsx`, with a confirmation dialog). Its
+  route removes every dependent row by hand: a new table that references a chart
+  or a pipeline run must be added to that transaction, or the delete returns 500.
   `SavedChart` is legacy/read-only (promote old rows: `npm run db:migrate-saved`).
 - Other tables: `Chart` (legacy immutable input), `SavedChart` (legacy computed
   store), `Wave1Cache`, `WaveOutput`, `RunMessage`, `ModelConfig`.
