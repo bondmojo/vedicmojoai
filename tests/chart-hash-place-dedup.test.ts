@@ -11,16 +11,19 @@ vi.mock('@/lib/db', () => ({
   },
 }))
 
-vi.mock('@/engine/compute', () => ({
-  computeFullChart: vi.fn((input) => ({
+vi.mock('@/engine/compute', async () => {
+  const { DRIK_LAHIRI_V1, calculationSettingsSnapshot } =
+    await vi.importActual<typeof import('@/engine/compute/profiles')>('@/engine/compute/profiles')
+  return { computeFullChart: vi.fn((input) => ({
     input,
+    calculationSettings: calculationSettingsSnapshot(DRIK_LAHIRI_V1),
     lagna: 'Aries',
     lagnaLongitude: 12.34,
     planets: [{ planet: 'Moon', longitude: 123.45 }],
     ayanamsa: 24.1,
     sunriseMode: input.sunriseMode,
-  })),
-}))
+  })) }
+})
 
 vi.mock('@/engine/computeVimshottari', () => ({
   computeVimshottari: vi.fn(() => ({ balance_years: 0, mahadashas: [] })),

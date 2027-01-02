@@ -16,6 +16,7 @@ import {
   resolveCharaDasha,
   runningCharaPeriod,
   activeDashaChain,
+  type BirthData,
   type NormalizedChart,
 } from './chart.js'
 
@@ -42,6 +43,7 @@ const UNSUPPORTED_CODES = new Set([
   'PROFILE_FRACTIONAL_DASHA_UNVALIDATED',
   'PROFILE_FEATURE_UNSUPPORTED',
   'CALCULATION_PROFILE_UNAVAILABLE',
+  'CALCULATION_SYSTEM_MISMATCH',
 ])
 
 /** A structured "unsupported for these calculation settings" result — never a Drik value. */
@@ -61,7 +63,7 @@ function guard(fn: () => Promise<ToolResult>): Promise<ToolResult> {
   })
 }
 
-/** The structured unsupported entry /api/compute returned for `feature`, if any. */
+/** The structured unsupported entry the app returned for `feature`, if any. */
 function unsupportedEntry(chart: NormalizedChart, feature: string): Record<string, unknown> | undefined {
   return chart.unsupportedFeatures?.find((entry) => entry.feature === feature)
 }
@@ -77,7 +79,16 @@ function extractOrGuide(chart: NormalizedChart, value: unknown, domain: string):
       [domain]: null,
     })
   }
-  return ok({ source: chart.source, name: chart.name, [domain]: value })
+  return ok({ ...chartHeader(chart), [domain]: value })
+}
+
+/** What every extractor result says about its chart. Saved charts name their calculation system. */
+function chartHeader(chart: NormalizedChart): Record<string, unknown> {
+  return {
+    source: chart.source,
+    name: chart.name,
+    ...(chart.calculationSystem ? { calculationSystem: chart.calculationSystem } : {}),
+  }
 }
 
 export function registerTools(server: McpServer, api: ApiClient): void {
@@ -123,7 +134,7 @@ export function registerTools(server: McpServer, api: ApiClient): void {
       guard(async () => {
         const chart = (await api.get(`/api/unified-charts/${a.chartId}`)) as Record<string, unknown>
         if (!a.sections || a.sections.length === 0) return ok(chart)
-        const keep = new Set(['id', 'name', 'source', 'lagna', ...a.sections])
+        const keep = new Set(['id', 'name', 'source', 'lagna', 'calculationSystem', ...a.sections])
         const sliced: Record<string, unknown> = {}
         for (const k of keep) if (k in chart) sliced[k] = chart[k]
         return ok(sliced)
@@ -260,7 +271,7 @@ export function registerTools(server: McpServer, api: ApiClient): void {
         if (hasMissing && chart.source === 'stored' && a.chartId) {
           // Use the birthInput already resolved from the stored chart
           const birth = chart.birthInput as
-            | { date?: string; time?: string; timezone?: number; latitude?: number; longitude?: number; sunriseMode?: string }
+            | { date?: string; time?: string; timezone?: number; latitude?: number; longitude?: number; sunriseMode?: string; calculationProfile?: BirthData['calculationProfile'] }
             | null
           if (birth?.date && birth?.time) {
             chart = await resolveChart(api, {
@@ -272,6 +283,8 @@ export function registerTools(server: McpServer, api: ApiClient): void {
                 longitude: birth.longitude!,
                 name: chart.name,
                 sunriseMode: (birth.sunriseMode ?? 'precise') as 'precise' | 'jhora',
+                // The chart's own system: without it the app would compute Drik.
+                calculationProfile: birth.calculationProfile,
               },
             })
             charts = (chart.divisionalCharts as Array<Record<string, unknown>> | null) ?? []
@@ -282,7 +295,7 @@ export function registerTools(server: McpServer, api: ApiClient): void {
           const want = new Set(divisions)
           charts = charts.filter((d) => want.has(Number(d.division)))
         }
-        return ok({ source: chart.source, name: chart.name, divisionalCharts: charts })
+        return ok({ ...chartHeader(chart), divisionalCharts: charts })
       })
   )
 
@@ -299,7 +312,7 @@ export function registerTools(server: McpServer, api: ApiClient): void {
         const unsupported = chart.dashaTree == null ? unsupportedEntry(chart, 'vimshottari') : undefined
         if (unsupported) return unsupportedResult(unsupported)
         const at = (a.asOf as string | undefined) ?? new Date().toISOString().slice(0, 10)
-        return ok(activeDashaChain(chart.dashaTree, `${at}T12:00:00.000Z`))
+        return ok({ ...chartHeader(chart), ...activeDashaChain(chart.dashaTree, `${at}T12:00:00.000Z`) })
       })
   )
 

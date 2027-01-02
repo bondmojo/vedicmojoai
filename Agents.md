@@ -62,11 +62,11 @@ axes, the `drik_lahiri_v1` and `surya_siddhanta_makaranda_v1` presets and the
 supported-combination list; `engine/compute/astronomy/` binds the Drik
 (extracted Swiss, bit-identical) or the standalone SSS model to the birth place.
 `POST /api/compute` computes SSS natal charts and true-sidereal-year Vimshottari
-(spec Tasks 3.0–5; `docs/computation_sss_makaranda.md`). The AI pipeline stays
-Drik/Lahiri-only for now: SSS charts cannot be saved (`from-compute` 422
-`CALCULATION_PROFILE_PERSISTENCE_UNAVAILABLE` until Task 6), and the analyze
-route refuses a saved chart whose settings lack a legacy persisted identity
-before rebuilding its dasha tree (the rebuild itself is settings-driven via
+(spec Tasks 3.0–6; `docs/computation_sss_makaranda.md`). SSS charts can be saved,
+but the AI pipeline stays Drik/Lahiri-only for now: the analyze route refuses a
+saved chart whose model lacks the `aiAnalysis` capability (422
+`PROFILE_FEATURE_UNSUPPORTED`, feature `ai_analysis`) before writing any record or
+rebuilding its dasha tree (the rebuild itself is settings-driven via
 `computeVimshottariForSettings`). When SSS charts reach Wave 1 later, the `1C`
 Shadbala/Bhava Bala objects carry `jhoraVerification: 'unverified'`, which the
 pipeline must surface, not hide.

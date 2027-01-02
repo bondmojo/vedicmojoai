@@ -13,6 +13,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { prisma } from '@/lib/db'
 import { resolveRequestUser } from '@/lib/auth'
+import { calculationErrorResponse, unsupportedFeaturesFor } from '@/lib/calculation-errors'
+import { chartCalculationSystem, resolveStoredChartSettings } from '@/lib/chart-settings'
 
 const RenameSchema = z.object({
   name: z.string().trim().min(1, 'Name is required').max(120),
@@ -68,6 +70,11 @@ export async function GET(
       sunriseMode: chart.sunriseMode,
       birthInput: chart.birthInput,
 
+      // The system the chart was computed in, and what it does not support.
+      calculationSystem: chartCalculationSystem(chart),
+      calculationSettings: chart.calculationSettings,
+      unsupportedFeatures: unsupportedFeaturesFor(resolveStoredChartSettings(chart).settings),
+
       // Domain data
       planets: chart.planets,
       nakshatras: chart.nakshatras,
@@ -101,6 +108,8 @@ export async function GET(
       })),
     })
   } catch (error) {
+    const calculationResponse = calculationErrorResponse(error)
+    if (calculationResponse) return calculationResponse
     console.error('Load unified chart error:', error)
     return NextResponse.json(
       { error: 'Failed to load chart', message: error instanceof Error ? error.message : String(error) },

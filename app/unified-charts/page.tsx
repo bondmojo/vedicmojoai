@@ -17,6 +17,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import ComputeForm from './ComputeForm'
 import DeleteChartButton from './DeleteChartButton'
+import { shortSystemLabel, type ChartSystemLabels } from '@/lib/calculation-system'
 
 // ─── Types ──────────────────────────────────────────────────────────
 
@@ -27,6 +28,7 @@ interface UnifiedChartSummary {
   lagna: string
   birthDatetime: string
   sunriseMode: string
+  calculationSystem?: ChartSystemLabels
   runCount: number
   lastRun: { id: string; status: string; createdAt: string } | null
   createdAt: string
@@ -330,6 +332,7 @@ function ChartCard({
               <SourceBadge source={chart.source} />
             </span>
             <span>Lagna: {chart.lagna}</span>
+            {chart.calculationSystem && <span>{shortSystemLabel(chart.calculationSystem)}</span>}
             <span>{chart.runCount} run{chart.runCount !== 1 ? 's' : ''}</span>
             {chart.lastRun && (
               <span className="flex items-center gap-1">
@@ -342,6 +345,7 @@ function ChartCard({
           <DeleteChartButton
             chartId={chart.id}
             chartName={chart.name}
+            systemLabel={chart.calculationSystem ? shortSystemLabel(chart.calculationSystem) : undefined}
             onDeleted={onDeleted}
             className="rounded px-3 py-2 text-sm font-medium text-gray-400 hover:text-unfavorable transition-colors"
           />

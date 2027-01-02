@@ -337,13 +337,13 @@ scientific features.
     unsupported for SSS (`PROFILE_FEATURE_UNSUPPORTED`) until Task 7.
   - _Requirements: 3.1–3.7, 5.4–5.7, 8.5–8.8, 8.11–8.12_
 
-- [ ] 6. Add profile provenance and safe persistence
-  - [~] 6.1 *(revised 2026-11-23)* Add `calculationPreset`,
+- [x] 6. Add profile provenance and safe persistence *(2026-12-27)*
+  - [x] 6.1 *(revised 2026-11-23)* Add `calculationPreset`,
     `calculationPresetVersion` and `calculationSettings` (closed settings record
     plus component versions) to `UnifiedChart` via Prisma migration. Backfill
     existing compute records as the `drik_lahiri_v1` preset without recomputing
     data or hashes.
-  - [~] 6.2 *(revised 2026-11-23)* Make canonical chart hashes, legacy
+  - [x] 6.2 *(revised 2026-11-23)* Make canonical chart hashes, legacy
     compatibility hashes, and Wave-1 cache identity settings-aware:
     - use recursively sorted canonical serialization of the validated settings
       and component versions;
@@ -351,12 +351,17 @@ scientific features.
     - retain the exact pre-migration hash payload for the `drik_lahiri_v1`
       settings, so old and newly submitted default charts dedupe;
     - make a preset and the identical custom settings hash the same.
-  - [~] 6.3 Update mappers, `ChartInputV1` synthesis, and generated metadata so
+  - [x] 6.3 Update mappers, `ChartInputV1` synthesis, and generated metadata so
     SSS charts state their actual system and paste charts preserve unknown/external
     provenance. Make `ChartInputV1.meta.system` profile-aware and update
     `docs/ChartInputV1_schema.md` in the same change.
-  - [~] 6.4 Add migration and dedup tests proving same birth input / different
+  - [x] 6.4 Add migration and dedup tests proving same birth input / different
     profile produces distinct saved charts and separate caches.
+    *Note 2026-12-27:* SSS charts do not reach the legacy `Chart` or the Wave-1
+    cache yet, because AI Analysis refuses them (`ai_analysis` capability). Both
+    are keyed by the `ChartInputV1` text, whose `meta.system` now names the
+    system. The migration was checked by hand on a scratch database, not by an
+    automated test.
   - _Requirements: 1.2, 1.5–1.6, 6.1–6.3, 8.9_
 
 - [ ] 7. Complete profile-sensitive time features
@@ -376,9 +381,11 @@ scientific features.
     Do this only after task 5.5's fractional-dasha capability gate is lifted.
   - [~] 7.3 Add profile-consistency guards so a saved chart, dasha tree, and
     transit overlay cannot be mixed across profiles.
-  - [~] 7.4 Reject mismatched profile ID/version in matchmaking preview and
+  - [x] 7.4 Reject mismatched profile ID/version in matchmaking preview and
     persistence routes with HTTP 422; add route and UI regression tests proving
-    no mixed-profile score is created.
+    no mixed-profile score is created. *(2026-12-27)* The sunrise definition is
+    not compared, so Drik charts saved with either sunrise mode still match.
+    Component versions are compared only when both charts recorded them.
   - _Requirements: 4.4–4.5, 5.1–5.6, 6.7_
 
 - [ ] 8. Expose independent profile charts in API, UI, reports, and MCP
@@ -397,7 +404,7 @@ scientific features.
     `User.defaultCalculationSystem`, with unsupported combinations disabled.
     The Chart Computation page computes with it and shows which system is
     active. A loaded saved chart is recomputed in its own system. SSS results
-    are view-only (Save and AI Analysis disabled) until Task 6.
+    were view-only until Task 6; they can be saved since 2026-12-27.
     *(2026-12-22.)* The chart form has per-chart planetary-model and ayanamsa
     selectors that recompute in place, and unsupported views are marked from
     `unsupportedFeatures`. Still open: the "generate as separate chart" flow.

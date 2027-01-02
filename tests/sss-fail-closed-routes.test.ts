@@ -61,6 +61,9 @@ const SAVED_SSS_CHART = {
   name: 'Mojo SSS',
   birthInput: { ...MOJO_BIRTH, sunriseMode: 'precise', calculationProfile: SSS },
   sunriseMode: 'precise',
+  calculationPreset: SSS,
+  calculationPresetVersion: '1.0.0',
+  calculationSettings: { settings: profiles.SURYA_SIDDHANTA_MAKARANDA_V1.settings, componentVersions: {} },
   dashaTree: { balance_years: 1, mahadashas: [] },
   moonLongitude: 347.95,
   lagnaLongitude: 59.6,
@@ -151,6 +154,7 @@ describe('HTTP routes fail closed for SSS settings', () => {
       expect.objectContaining({ feature: 'chara_dasha', code: 'PROFILE_TEMPORAL_CONVENTION_UNRESOLVED', calculationProfile: SSS }),
       expect.objectContaining({ feature: 'varshaphal', code: 'PROFILE_TEMPORAL_CONVENTION_UNRESOLVED', calculationProfile: SSS }),
       expect.objectContaining({ feature: 'gochar_range', code: 'PROFILE_FEATURE_UNSUPPORTED', calculationProfile: SSS }),
+      expect.objectContaining({ feature: 'ai_analysis', code: 'PROFILE_FEATURE_UNSUPPORTED', calculationProfile: SSS }),
     ])
   })
 
@@ -196,8 +200,6 @@ describe('HTTP routes fail closed for SSS settings', () => {
   })
 
   it('POST /api/gochar for a saved chart checks the saved settings', async () => {
-    const spy = vi.spyOn(chartSettings, 'resolveStoredChartSettings')
-      .mockReturnValue({ preset: profiles.SURYA_SIDDHANTA_MAKARANDA_V1, settings: profiles.SURYA_SIDDHANTA_MAKARANDA_V1.settings })
     const response = await gocharPost(request('http://localhost/api/gochar', {
       dateFrom: '2024-01-01',
       dateTo: '2024-01-10',
@@ -205,8 +207,9 @@ describe('HTTP routes fail closed for SSS settings', () => {
     }))
     expect(response.status).toBe(422)
     expect(await response.json()).toMatchObject({ code: 'PROFILE_FEATURE_UNSUPPORTED', feature: 'gochar_range' })
-    expect(spy).toHaveBeenCalled()
-    spy.mockRestore()
+    // The select must fetch the provenance, or the chart would read as Drik.
+    expect(vi.mocked(prisma.unifiedChart.findUnique).mock.calls[0][0].select)
+      .toMatchObject(chartSettings.CHART_SETTINGS_SELECT)
   })
 
   it('POST /api/timeline for a saved SSS chart → 422 before any slicer runs', async () => {
@@ -233,20 +236,22 @@ describe('HTTP routes fail closed for SSS settings', () => {
     expect(prisma.durationAnalysis.create).not.toHaveBeenCalled()
   })
 
-  it('AI Analysis of a saved SSS chart → 422 before any record is written (no settings-safe identity until Task 6)', async () => {
+  it('AI Analysis of a saved SSS chart → 422 before any record is written', async () => {
     const response = await analyzePost(
       request(`http://localhost/api/unified-charts/${CHART_ID}/analyze`, { queryTypes: ['generic'] }),
       { params: { id: CHART_ID } }
     )
     expect(response.status).toBe(422)
-    expect(await response.json()).toMatchObject({ code: 'CALCULATION_PROFILE_PERSISTENCE_UNAVAILABLE', calculationProfile: SSS })
+    expect(await response.json()).toMatchObject({ code: 'PROFILE_FEATURE_UNSUPPORTED', feature: 'ai_analysis', calculationProfile: SSS })
     expect(prisma.chart.create).not.toHaveBeenCalled()
     expect(prisma.pipelineRun.create).not.toHaveBeenCalled()
   })
 
   it('Drik saved charts still pass every guard (legacy provenance)', async () => {
-    const { settings } = chartSettings.resolveStoredChartSettings({ birthInput: MOJO_BIRTH, sunriseMode: 'jhora' })
-    for (const feature of ['vimshottari', 'vimshottari_subperiods', 'chara_dasha', 'varshaphal', 'gochar_range', 'timeline', 'duration_analysis'] as const) {
+    const { settings } = chartSettings.resolveStoredChartSettings({
+      calculationPreset: null, calculationSettings: null, birthInput: MOJO_BIRTH, sunriseMode: 'jhora',
+    })
+    for (const feature of ['vimshottari', 'vimshottari_subperiods', 'chara_dasha', 'varshaphal', 'gochar_range', 'timeline', 'duration_analysis', 'ai_analysis'] as const) {
       expect(() => assertFeatureSupported(settings, feature)).not.toThrow()
     }
   })

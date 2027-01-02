@@ -30,10 +30,12 @@ import {
   DEFAULT_CALCULATION_SYSTEM,
   PLANETARY_MODEL_OPTIONS,
   parseCalculationSystemChoice,
+  pickerSystemSuffix,
   presetForCalculationSystem,
+  shortSystemLabel,
   supportedAyanamsasFor,
 } from '@/lib/calculation-system'
-import { DRIK_LAHIRI_V1, SURYA_SIDDHANTA_MAKARANDA_V1 } from '@/engine/compute/profiles'
+import { DRIK_LAHIRI_V1, SURYA_SIDDHANTA_MAKARANDA_V1, describeCalculationSettings } from '@/engine/compute/profiles'
 
 const USER_ID = 'user-1'
 const SSS_CHOICE = { planetaryModel: 'sss_makaranda', ayanamsa: { id: 'sss', adjustmentArcseconds: 0 } }
@@ -69,11 +71,25 @@ describe('lib/calculation-system', () => {
     expect(supportedAyanamsasFor('sss_makaranda')).toEqual(['sss'])
   })
 
-  it('marks SSS charts as view-only until settings-aware saving exists', () => {
+  it('lists the supported model + ayanamsa pairs', () => {
     expect(CALCULATION_SYSTEM_COMBINATIONS).toEqual([
-      { planetaryModel: 'drik', ayanamsa: 'lahiri', canSaveCharts: true },
-      { planetaryModel: 'sss_makaranda', ayanamsa: 'sss', canSaveCharts: false },
+      { planetaryModel: 'drik', ayanamsa: 'lahiri' },
+      { planetaryModel: 'sss_makaranda', ayanamsa: 'sss' },
     ])
+  })
+
+  it('gives a system one short name for lists', () => {
+    expect(shortSystemLabel(describeCalculationSettings(DRIK_LAHIRI_V1.settings))).toBe('Drik · Lahiri')
+    expect(shortSystemLabel(describeCalculationSettings(SURYA_SIDDHANTA_MAKARANDA_V1.settings))).toBe('Sri Surya Siddhanta')
+  })
+
+  it('names systems in a picker only when its charts use more than one', () => {
+    const drik = { calculationSystem: describeCalculationSettings(DRIK_LAHIRI_V1.settings) }
+    const sss = { calculationSystem: describeCalculationSettings(SURYA_SIDDHANTA_MAKARANDA_V1.settings) }
+    const pasted = { calculationSystem: null }
+    expect(pickerSystemSuffix(drik, [drik, drik, pasted])).toBe('')
+    expect(pickerSystemSuffix(sss, [drik, sss, pasted])).toBe(' · Sri Surya Siddhanta')
+    expect(pickerSystemSuffix(pasted, [drik, sss, pasted])).toBe('')
   })
 })
 
@@ -96,7 +112,6 @@ describe('GET /api/account/calculation-system', () => {
     const body = await (await GET(request('GET'))).json()
     expect(body.preset).toBe(DRIK_LAHIRI_V1.id)
     expect(body.isDefault).toBe(true)
-    expect(body.canSaveCharts).toBe(true)
     expect(body.labels).toEqual({
       system: 'Drik (Swiss Ephemeris)',
       ayanamsa: 'Lahiri',
@@ -111,7 +126,14 @@ describe('GET /api/account/calculation-system', () => {
     const body = await (await GET(request('GET'))).json()
     expect(body.preset).toBe(SURYA_SIDDHANTA_MAKARANDA_V1.id)
     expect(body.isDefault).toBe(false)
-    expect(body.canSaveCharts).toBe(false)
+    expect(body.options.combinations).toEqual([
+      { planetaryModel: 'drik', ayanamsa: 'lahiri', unavailableFeatures: [] },
+      {
+        planetaryModel: 'sss_makaranda',
+        ayanamsa: 'sss',
+        unavailableFeatures: ['Chara Dasha', 'Varshaphal', 'Gochar for a date range', 'Duration Analyser', 'Duration Analysis', 'AI Analysis'],
+      },
+    ])
     expect(body.options.planetaryModels).toEqual([
       { id: 'drik', label: 'Drik (Swiss Ephemeris)', supportedAyanamsas: ['lahiri'] },
       { id: 'sss_makaranda', label: 'Sri Surya Siddhanta — Generalized Makaranda', supportedAyanamsas: ['sss'] },
@@ -196,7 +218,7 @@ describe('/api/account/calculation-system with SSS not enabled on the deployment
       { id: 'drik', label: 'Drik (Swiss Ephemeris)', supportedAyanamsas: ['lahiri'] },
     ])
     expect(body.options.ayanamsas.map((option: { id: string }) => option.id)).toEqual(['lahiri'])
-    expect(body.options.combinations).toEqual([{ planetaryModel: 'drik', ayanamsa: 'lahiri', canSaveCharts: true }])
+    expect(body.options.combinations).toEqual([{ planetaryModel: 'drik', ayanamsa: 'lahiri', unavailableFeatures: [] }])
   })
 
   it('GET reads a stored SSS choice back as the Drik default, flagged', async () => {

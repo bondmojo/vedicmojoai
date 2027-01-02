@@ -19,7 +19,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { assertFeatureSupported } from '@/engine/compute/astronomy'
 import { calculationErrorResponse } from '@/lib/calculation-errors'
-import { resolveStoredChartSettings } from '@/lib/chart-settings'
+import { CHART_SETTINGS_SELECT, resolveStoredChartSettings } from '@/lib/chart-settings'
 import { z } from 'zod'
 import { waitUntil } from '@vercel/functions'
 import { prisma } from '@/lib/db'
@@ -140,7 +140,7 @@ export async function POST(request: NextRequest) {
   // ── Load UnifiedChart ───────────────────────────────────────────────
   const chart = await prisma.unifiedChart.findUnique({
     where: { id: unifiedChartId },
-    select: { id: true, dashaTree: true, userId: true, birthInput: true, sunriseMode: true },
+    select: { id: true, dashaTree: true, userId: true, ...CHART_SETTINGS_SELECT },
   })
 
   if (!chart || chart.userId !== userId) {

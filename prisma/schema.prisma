@@ -78,8 +78,15 @@ model UnifiedChart {
   // ─── Deduplication & provenance ───
   // Scoped per-user (not globally unique): two practitioners can each save a
   // chart for the same birth data (e.g. a shared client) without colliding.
-  chartHash        String   // SHA-256 of canonical input
+  chartHash        String   // SHA-256 of canonical input (lib/chart-mapper.ts)
   sunriseMode      String   @default("precise")
+  // The calculation system that produced the chart (lib/chart-settings.ts).
+  // Null on paste charts, whose system is not known. calculationPreset is also
+  // null for a settings combination that is not a preset; calculationSettings,
+  // { settings, componentVersions }, is the source of truth.
+  calculationPreset        String?
+  calculationPresetVersion String?
+  calculationSettings      Json?
 
   // ─── Timestamps ───
   createdAt        DateTime @default(now()) @db.Timestamptz

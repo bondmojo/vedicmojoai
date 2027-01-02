@@ -5,7 +5,8 @@
  * pratyantardashas for the current + next mahadasha, so the Duration Analysis
  * slicer finds few or no periods for most date ranges. This script fills the
  * missing PDs into every UnifiedChart.dashaTree using the same arithmetic as
- * the compute engine (computePratyantardashas).
+ * the compute engine (computePratyantardashas). Charts whose dasha uses another
+ * year basis (Sri Surya Siddhanta) are skipped: that arithmetic is not theirs.
  *
  * Idempotent — ADs that already have PDs are left untouched.
  *
@@ -14,6 +15,7 @@
 
 import { PrismaClient } from '@prisma/client'
 import { computePratyantardashas } from '../engine/computeVimshottari'
+import { CHART_SETTINGS_SELECT, usesGregorianMeanDasha } from '../lib/chart-settings'
 import type { Planet } from '../lib/types'
 
 const prisma = new PrismaClient()
@@ -91,7 +93,7 @@ function backfillTree(tree: StoredTree): boolean {
 
 async function main() {
   const charts = await prisma.unifiedChart.findMany({
-    select: { id: true, name: true, dashaTree: true },
+    select: { id: true, name: true, dashaTree: true, ...CHART_SETTINGS_SELECT },
   })
   console.log(`Scanning ${charts.length} unified charts for missing pratyantardashas...`)
 
@@ -106,7 +108,7 @@ async function main() {
       continue
     }
 
-    if (backfillTree(tree)) {
+    if (usesGregorianMeanDasha(chart) && backfillTree(tree)) {
       await prisma.unifiedChart.update({
         where: { id: chart.id },
         data: { dashaTree: tree as object },
@@ -119,7 +121,7 @@ async function main() {
   }
 
   console.log(
-    `\nDone. ${updated} chart(s) backfilled, ${skipped} already complete, ${noTree} without a dasha tree.`
+    `\nDone. ${updated} chart(s) backfilled, ${skipped} already complete or in another dasha year basis, ${noTree} without a dasha tree.`
   )
 }
 

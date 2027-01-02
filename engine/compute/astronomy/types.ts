@@ -72,6 +72,8 @@ export interface ModelCapabilities {
   readonly gocharRange: boolean
   /** Timeline scoring and Duration Analysis over a saved chart. */
   readonly durationAnalysis: boolean
+  /** The LLM wave pipeline over a saved chart (POST /api/unified-charts/[id]/analyze). */
+  readonly aiAnalysis: boolean
   /** Special lagnas / upagrahas from the model-neutral `sunrisePoints.ts` rules. */
   readonly sunrisePoints: 'legacy_drik_formulas' | 'model_neutral'
   /** Kunda Lagna has a traced rule for this model. */

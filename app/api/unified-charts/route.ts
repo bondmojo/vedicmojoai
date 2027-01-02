@@ -11,6 +11,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { resolveRequestUser } from '@/lib/auth'
+import { CHART_SETTINGS_SELECT, chartCalculationSystem } from '@/lib/chart-settings'
 
 export async function GET(request: NextRequest) {
   try {
@@ -49,7 +50,7 @@ export async function GET(request: NextRequest) {
         ayanamsa: true,
         gender: true,
         birthDatetime: true,
-        sunriseMode: true,
+        ...CHART_SETTINGS_SELECT,
         createdAt: true,
         updatedAt: true,
         _count: { select: { pipelineRuns: true } },
@@ -72,6 +73,7 @@ export async function GET(request: NextRequest) {
       gender: c.gender,
       birthDatetime: c.birthDatetime,
       sunriseMode: c.sunriseMode,
+      calculationSystem: chartCalculationSystem(c),
       runCount: c._count.pipelineRuns,
       lastRun: c.pipelineRuns[0] ?? null,
       createdAt: c.createdAt,

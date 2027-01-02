@@ -141,35 +141,47 @@ through the year and the Tajika Mudda dasha (see `.kiro/specs/varshaphal-dashas/
 > An **AI report chat** feature is specified in `.kiro/specs/report-ai-chat` but is
 > not implemented yet (no routes/tables). Do not assume it exists.
 
-### SSS/Makaranda (spec Tasks 3.0–5 implemented)
+### SSS/Makaranda (spec Tasks 3.0–6 implemented)
 
 `surya_siddhanta_makaranda_v1` computes through a standalone, pure-TypeScript
 Sri Surya Siddhanta model. `POST /api/compute` returns the SSS natal chart and
-its true-sidereal-solar-year Vimshottari tree. SSS charts **cannot be saved**
-yet (Task 6 — `from-compute` still answers 422
-`CALCULATION_PROFILE_PERSISTENCE_UNAVAILABLE`).
+its true-sidereal-solar-year Vimshottari tree.
+
+**Saved charts (Task 6).** SSS charts are saved like Drik ones. Each computed
+`UnifiedChart` row stores its system in `calculationPreset`,
+`calculationPresetVersion` and `calculationSettings` (`{ settings,
+componentVersions }`); pasted charts leave them null. `lib/chart-settings.ts`
+reads it back (`resolveStoredChartSettings`; spread `CHART_SETTINGS_SELECT` into
+any Prisma `select`, or an SSS chart would read as Drik). `chartHash` keeps the
+exact original payload for Drik and adds the settings and component versions for
+every other system, so one person can have a chart in each. An in-place edit never
+changes a chart's system (422 `CALCULATION_SYSTEM_CHANGED`), matchmaking refuses
+a pair from different systems (422 `CALCULATION_SYSTEM_MISMATCH`; the sunrise
+mode alone does not count), and the dasha backfill scripts skip charts that do
+not use the Gregorian mean year. AI Analysis is still Drik-only (feature
+`ai_analysis`, 422 `PROFILE_FEATURE_UNSUPPORTED`).
 
 In the UI, a user's **default calculation system** is set on `/account` (two
 selectors, planetary model and ayanamsa, stored in
 `User.defaultCalculationSystem` through `GET`/`PUT
 /api/account/calculation-system`), and the Chart Computation form has the same
 two selectors to change it for one chart; changing them recomputes the chart on
-screen. Because SSS charts can't be saved yet, they are view-only: Save Chart
-and Run AI Analysis are disabled with a note. A loaded saved chart is
-recomputed in its own system, and changing it there starts a separate, unsaved
-chart. Save and Run AI Analysis are also disabled while the form differs from
-the chart on screen. `POST /api/compute` lists what the system cannot do in
-`unsupportedFeatures` (`chara_dasha`, `varshaphal`, `gochar_range` for SSS), and
-the page marks or hides those views. The "generate as separate chart" flow is
-still Task 8.
+screen. A loaded saved chart is recomputed in its own system, and changing it
+there starts a separate, unsaved chart. Save and Run AI Analysis are disabled
+while the form differs from the chart on screen, and Run AI Analysis also when
+the system does not support it. `POST /api/compute` lists what the system cannot
+do in `unsupportedFeatures` (`chara_dasha`, `varshaphal`, `gochar_range`,
+`ai_analysis` for SSS), and the page marks or hides those views. The Charts
+page's own form always saves Drik + Lahiri. The "generate as separate chart" flow
+is still Task 8.
 
 **Deployment opt-in.** SSS is off unless the deployment sets
 `ENABLE_SSS_CALCULATION=true` (or `1`); it is not tied to `NODE_ENV`, because
 the local Docker app runs with `NODE_ENV=production`. With it off
 (`lib/calculation-availability.ts`): `/account` leaves SSS out of its options, a
 stored SSS default reads back as Drik with `storedValueInvalid`, and
-`POST /api/compute`, `/api/compute/varshaphal`, `/api/gochar` and the
-account `PUT` answer 400 naming the `planetaryModel` axis (the MCP tools call
+`POST /api/compute`, `/api/compute/varshaphal`, `/api/gochar`,
+`/api/unified-charts/from-compute` and the account `PUT` answer 400 naming the `planetaryModel` axis (the MCP tools call
 those routes, so they get the same 400). The engine itself is not gated.
 Turning it on in production waits for the fixtures' human audit and the JHora
 licence decision (spec Task 9.4).
@@ -421,11 +433,8 @@ Geometry**) live in `engine/compute/`:
 > settings and binds once. Drik keeps its legacy sunrise path
 > (`engine/compute/sunrise.ts`, Swiss rise or 06:00) and formulas; a model with
 > `sunrisePoints: 'model_neutral'` (SSS) uses its own `dayEvents()` and
-> `sunrisePoints.ts` and makes no Swiss call. Until Task 6 adds settings-aware
-> persistence/hash provenance, `from-compute` returns 422
-> `CALCULATION_PROFILE_PERSISTENCE_UNAVAILABLE` for any settings without a legacy
-> persisted identity (`hasLegacyPersistedIdentity`), and AI Analysis refuses such
-> a saved chart the same way.
+> `sunrisePoints.ts` and makes no Swiss call. `hasLegacyPersistedIdentity()` marks
+> the Drik settings, whose `chartHash` payload must never change.
 
 > **Nakshatra boundaries:** `engine/compute/nakshatras.ts`'s `locateInNakshatra()`
 > derives the nakshatra index and the fraction traversed from one quotient
@@ -505,8 +514,8 @@ docs/           ERD.md, HLD.md, DFD.md, computation_*.md, USER_STORIES
 - **`UnifiedChart`** is the canonical chart store: one JSONB column per domain
   (`planets`, `nakshatras`, `divisionalCharts`, `shadbala`, `relationships`,
   `jaimini`, `bhavaBala`, `ashtakavarga`, `transits`, `dashaTree`, `yogas`, …), plus
-  scalar index fields and `chartInputV1`. `source` is `compute` or `paste`. Dedup on
-  `chartHash` (SHA-256).
+  scalar index fields, the calculation-system columns (see "SSS/Makaranda") and
+  `chartInputV1`. `source` is `compute` or `paste`. Dedup on `chartHash` (SHA-256).
 - **`PipelineRun`** keeps a required legacy `chartId` (`Chart` FK) and a nullable
   `unifiedChartId` (`UnifiedChart` FK). AI Analysis from a unified chart ensures a
   matching `Chart` exists by `chartHash`, then sets both.

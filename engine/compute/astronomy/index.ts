@@ -145,6 +145,11 @@ export function assertFeatureSupported(settings: CalculationSettings, feature: C
         )
       }
       return
+    case 'ai_analysis':
+      if (!capabilities.aiAnalysis) {
+        unsupported('PROFILE_FEATURE_UNSUPPORTED', `${system}: AI Analysis is not available yet.`)
+      }
+      return
   }
 }
 

@@ -11,6 +11,7 @@ import { useState, useEffect, Suspense } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { DurationCategory } from '@/lib/durationTypes'
+import { pickerSystemSuffix, type ChartSystemLabels } from '@/lib/calculation-system'
 
 interface AnalysisSummary {
   id: string
@@ -36,6 +37,7 @@ interface UnifiedChartSummary {
   id: string
   name: string
   lagna: string
+  calculationSystem?: ChartSystemLabels
 }
 
 // ─── LLM provider / model options ────────────────────────────────────
@@ -256,7 +258,7 @@ function DurationAnalysisForm() {
                 <option value="">— select a chart —</option>
                 {charts.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.name} ({c.lagna})
+                    {c.name} ({c.lagna}){pickerSystemSuffix(c, charts)}
                   </option>
                 ))}
               </select>

@@ -16,6 +16,8 @@
  * (balance) rather than from UnifiedChart.moonLongitude, which is rounded to
  * 4 decimals and would shift the balance.
  *
+ * Charts whose dasha uses another year basis (Sri Surya Siddhanta) are skipped.
+ *
  * Idempotent — a tree whose birth MD already has the standard layout is left
  * untouched.
  *
@@ -26,6 +28,7 @@
 import { PrismaClient } from '@prisma/client'
 import { computeBirthMahadashaAntardashas } from '../engine/computeVimshottari'
 import { DASHA_YEARS, YEAR_DAYS } from '../engine/constants'
+import { CHART_SETTINGS_SELECT, usesGregorianMeanDasha } from '../lib/chart-settings'
 import type { Planet } from '../lib/types'
 
 interface StoredPd {
@@ -132,7 +135,7 @@ async function main() {
 
   try {
     const charts = await prisma.unifiedChart.findMany({
-      select: { id: true, name: true, dashaTree: true },
+      select: { id: true, name: true, dashaTree: true, ...CHART_SETTINGS_SELECT },
     })
     console.log(
       `Scanning ${charts.length} unified charts for a compressed birth mahadasha` +
@@ -150,7 +153,7 @@ async function main() {
         continue
       }
 
-      if (repairBirthMahadasha(tree)) {
+      if (usesGregorianMeanDasha(chart) && repairBirthMahadasha(tree)) {
         if (!dryRun) {
           await prisma.unifiedChart.update({
             where: { id: chart.id },
@@ -166,7 +169,7 @@ async function main() {
 
     console.log(
       `\nDone. ${updated} chart(s) ${dryRun ? 'would be rebuilt' : 'rebuilt'}, ` +
-        `${skipped} already standard or unusable, ${noTree} without a dasha tree.`
+        `${skipped} already standard, unusable or in another dasha year basis, ${noTree} without a dasha tree.`
     )
   } finally {
     await prisma.$disconnect()

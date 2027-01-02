@@ -22,10 +22,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { assertFeatureSupported } from '@/engine/compute/astronomy'
 import { calculationErrorResponse } from '@/lib/calculation-errors'
-import {
-  CalculationProfilePersistenceUnavailableError,
-  hasLegacyPersistedIdentity,
-} from '@/engine/compute/profiles'
+import type { CalculationSettings } from '@/engine/compute/profiles'
 import { resolveStoredChartSettings } from '@/lib/chart-settings'
 import { z } from 'zod'
 import { waitUntil } from '@vercel/functions'
@@ -114,16 +111,13 @@ export async function POST(
   }
 
   // The Vimshottari rebuild below uses the chart's own settings. Checked
-  // before any record is written: a model without this year basis (or without
-  // validated AD/PD) gets a typed 422, never a YEAR_DAYS tree
-  // (requirements 1.10, 3.6). Settings without a defined persisted identity
-  // also stop here: the legacy Chart record and Wave-1 cache below are not
-  // settings-safe until Task 6 (requirements 6.3).
+  // before any record is written: a system the pipeline does not support, or a
+  // model without this year basis (or without validated AD/PD), gets a typed
+  // 422, never a YEAR_DAYS tree (requirements 1.10, 3.6).
+  let settings: CalculationSettings
   try {
-    const { preset, settings } = resolveStoredChartSettings(unifiedChart)
-    if (!hasLegacyPersistedIdentity(settings)) {
-      throw new CalculationProfilePersistenceUnavailableError(preset?.id ?? null)
-    }
+    settings = resolveStoredChartSettings(unifiedChart).settings
+    assertFeatureSupported(settings, 'ai_analysis')
     assertFeatureSupported(settings, 'vimshottari')
     assertFeatureSupported(settings, 'vimshottari_subperiods')
   } catch (error) {
@@ -160,6 +154,7 @@ export async function POST(
       birthDatetime: unifiedChart.birthDatetime,
       name: unifiedChart.name,
       gender: unifiedChart.gender,
+      settings,
     })
 
     if (!chartInput) {
@@ -212,7 +207,7 @@ export async function POST(
   // its own Moon (the stored Moon is rounded to 0.0001°).
   const moonLongitude = Number(unifiedChart.moonLongitude)
   const dashaTree = computeVimshottariForSettings({
-    settings: resolveStoredChartSettings(unifiedChart).settings,
+    settings,
     moonLongitude,
     birthDate: unifiedChart.birthDatetime,
     calendarSeed: () => calendarSeedForBirthInput(unifiedChart.birthInput as unknown as BirthInput),

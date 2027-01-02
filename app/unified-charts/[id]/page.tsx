@@ -10,6 +10,7 @@
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { shortSystemLabel } from '@/lib/calculation-system'
 import DeleteChartButton from '../DeleteChartButton'
 
 interface ChartDetail {
@@ -22,6 +23,8 @@ interface ChartDetail {
   ayanamsa: number
   birthDatetime: string
   sunriseMode: string
+  /** Null for pasted charts, whose system is not known. */
+  calculationSystem?: { system: string; ayanamsa: string } | null
   birthInput: any
   planets: any
   nakshatras: any
@@ -114,6 +117,7 @@ export default function ChartDetailPage() {
             <DeleteChartButton
               chartId={chart.id}
               chartName={chart.name}
+              systemLabel={chart.calculationSystem ? shortSystemLabel(chart.calculationSystem) : undefined}
               // replace: Back must not return to the deleted chart
               onDeleted={() => router.replace('/unified-charts')}
               className="rounded-lg border border-gray-700 px-4 py-2 text-sm font-medium text-gray-400 hover:text-unfavorable hover:border-unfavorable transition-colors"
@@ -147,8 +151,17 @@ export default function ChartDetailPage() {
             </div>
             <div>
               <span className="text-gray-500">Ayanamsa</span>
-              <p className="text-gray-200">{chart.ayanamsa.toFixed(4)}</p>
+              <p className="text-gray-200">
+                {chart.ayanamsa.toFixed(4)}
+                {chart.calculationSystem && ` (${chart.calculationSystem.ayanamsa})`}
+              </p>
             </div>
+            {chart.calculationSystem && (
+              <div>
+                <span className="text-gray-500">Calculation system</span>
+                <p className="text-gray-200">{chart.calculationSystem.system}</p>
+              </div>
+            )}
             <div>
               <span className="text-gray-500">Birth Datetime (UTC)</span>
               <p className="text-gray-200">{new Date(chart.birthDatetime).toISOString()}</p>

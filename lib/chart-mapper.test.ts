@@ -7,6 +7,7 @@
  * W2 warning, both untouched by this change and not re-tested here).
  */
 import { describe, it, expect } from 'vitest'
+import { DRIK_LAHIRI_V1 } from '@/engine/compute/profiles'
 import { buildChartInputV1FromUnified } from './chart-mapper'
 
 function minimalComputeChart(overrides: Partial<Parameters<typeof buildChartInputV1FromUnified>[0]>) {
@@ -28,6 +29,7 @@ function minimalComputeChart(overrides: Partial<Parameters<typeof buildChartInpu
     ayanamsa: 24,
     birthDatetime: new Date('2000-01-01T00:00:00Z'),
     name: 'Test Native',
+    settings: DRIK_LAHIRI_V1.settings,
     ...overrides,
   }
 }

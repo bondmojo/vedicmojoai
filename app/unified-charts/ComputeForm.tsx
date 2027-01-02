@@ -125,6 +125,10 @@ export default function ComputeForm({ onSuccess }: { onSuccess: () => void }) {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
+      <p className="text-sm text-gray-400">
+        Charts added here use Drik + Lahiri. For another calculation system, use{' '}
+        <a href="/" className="text-indigo-400 hover:underline">Chart Computation</a>.
+      </p>
       <div className="grid grid-cols-2 gap-4">
         <div className="col-span-2">
           <label className="block text-sm text-gray-400 mb-1">Name</label>

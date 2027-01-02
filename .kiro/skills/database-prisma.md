@@ -124,6 +124,9 @@ Wave 1.
   `shadbala` (1C), `jaimini`, `bhava_bala`, `transits`, `pinda_strength`, `dasha_tree`.
 - **AI pipeline input:** `chart_input_v1` — populated directly for `source="paste"`,
   synthesized on demand from domains for `source="compute"`.
+- **Calculation system:** `calculationPreset`, `calculationPresetVersion`,
+  `calculationSettings` — set on `compute` rows, null on `paste` rows. Go through
+  `lib/chart-settings.ts`; never read them directly.
 - **Indexes:** `name`, `lagna`, `source`. **Unique:** `chart_hash` (SHA-256 dedup).
 - **Relation:** `pipeline_run.unified_chart_id` (nullable FK, relation
   `"UnifiedChartRuns"`). A run still keeps its required legacy `chart_id`.

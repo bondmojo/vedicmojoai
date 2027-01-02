@@ -693,6 +693,7 @@ describe('ComputePage — saved place restoration (R7.5, R9.1)', () => {
       latitude: 18.6772446,
       longitude: 73.8981129,
       sunriseMode: 'precise',
+      calculationProfile: 'drik_lahiri_v1',
       existingChartId: 'loaded-chart-id',
     })
     expect(saveSetterCalls[9]).toEqual([null, 'Chart updated'])
@@ -835,7 +836,7 @@ function persistenceRequestBody(): Record<string, unknown> {
     latitude: 18.6772446,
     longitude: 73.8981129,
     sunriseMode: 'precise',
-    existingChartId: undefined,
+    calculationProfile: 'drik_lahiri_v1',
   }
 }
 
@@ -921,6 +922,57 @@ describe('ComputePage — place persistence payloads (R7.1, R7.4)', () => {
     await saveButton!.props.onClick()
 
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual(persistenceRequestBody())
+  })
+})
+
+describe('ComputePage — saving a chart in another calculation system', () => {
+  const SSS = 'surya_siddhanta_makaranda_v1'
+  /** Left on JHora sunrise from an earlier Drik chart; SSS has its own sunrise rule. */
+  const form = { ...PERSISTENCE_FORM, sunriseMode: 'jhora' }
+  const sssState = {
+    0: form,
+    3: {
+      ...(buildMalformedResult() as object),
+      unsupportedFeatures: [{ feature: 'ai_analysis', error: 'AI Analysis is not available yet.' }],
+    },
+    // The chart on screen was computed from this input (state 4), with SSS picked on the form (state 19).
+    4: { ...persistenceRequestBody(), calculationProfile: SSS },
+    19: SSS,
+  }
+
+  function stubSave(status: number, body: unknown) {
+    const fetchMock = vi.fn().mockResolvedValue({ status, json: async () => body })
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
+  it('sends the system on screen, with a sunrise mode it accepts, and keeps the saved chart in it', async () => {
+    const fetchMock = stubSave(201, { id: 'chart-id' })
+    const { value: page, setterCalls } = callWithCapturedSetters(() => ComputePage(), sssState)
+    const saveButton = findClickableElementByText(page as ReactElement, 'Save Chart')
+    expect(saveButton!.props.disabled).toBe(false)
+    await saveButton!.props.onClick()
+
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ ...persistenceRequestBody(), calculationProfile: SSS })
+    expect(setterCalls[10]).toEqual(['chart-id'])
+    expect(setterCalls[18]).toEqual([SSS])
+    expect(setterCalls[19]).toEqual([null])
+  })
+
+  it('saves a new chart instead of overwriting the loaded one from another system', async () => {
+    const fetchMock = stubSave(201, { id: 'chart-id' })
+    const { value: page } = callWithCapturedSetters(
+      () => ComputePage(),
+      { ...sssState, 10: 'drik-chart-id', 18: 'drik_lahiri_v1' },
+    )
+    await findClickableElementByText(page as ReactElement, 'Save Chart')!.props.onClick()
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).not.toHaveProperty('existingChartId')
+  })
+
+  it('keeps Run AI Analysis off, with the reason, when the system does not support it', () => {
+    const { value: page } = callWithCapturedSetters(() => ComputePage(), sssState)
+    expect(findClickableElementByText(page as ReactElement, 'Run AI Analysis')!.props.disabled).toBe(true)
+    expect(textOf(page as ReactElement)).toContain('AI Analysis is not available yet.')
   })
 })
 

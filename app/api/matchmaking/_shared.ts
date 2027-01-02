@@ -21,6 +21,11 @@ import {
 } from '@/engine/compute/matchmaking'
 import { RASHI_ATTRIBUTES } from '@/engine/compute/matchmakingTables'
 import type { MatchResult, PlanetPosition, AspectEdge } from '@/engine/compute/types'
+import {
+  CHART_SETTINGS_SELECT,
+  assertSameCalculationSystem,
+  type StoredChartProvenance,
+} from '@/lib/chart-settings'
 
 // ─── Request shape ──────────────────────────────────────────────────────
 //
@@ -48,10 +53,11 @@ const CHART_SELECT = {
   lagna: true,
   planets: true,
   relationships: true,
+  ...CHART_SETTINGS_SELECT,
 } as const
 
 /** The narrow shape both routes need — never the full UnifiedChart row. */
-export interface ChartForMatch {
+export interface ChartForMatch extends StoredChartProvenance {
   id: string
   userId: string
   name: string
@@ -142,8 +148,14 @@ export function buildMatchNative(chart: ChartForMatch, role: 'bride' | 'groom'):
   return mangal ? { koota, mangal } : { koota }
 }
 
-/** Composes both natives and runs `computeMatch` — the one place both routes call into the engine. */
+/**
+ * Composes both natives and runs `computeMatch` — the one place both routes call into the engine.
+ *
+ * The score compares two Moons, so both must come from the same calculation
+ * system: a mixed pair throws and is never scored (requirements 6.7).
+ */
 export function computeMatchResult(bride: ChartForMatch, groom: ChartForMatch): MatchResult {
+  assertSameCalculationSystem(bride, groom)
   const brideNative = buildMatchNative(bride, 'bride')
   const groomNative = buildMatchNative(groom, 'groom')
   return computeMatch(brideNative, groomNative)

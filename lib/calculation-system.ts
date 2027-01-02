@@ -16,7 +16,6 @@ import {
   CALCULATION_PRESETS,
   DEFAULT_CALCULATION_PROFILE_ID,
   describeCalculationSettings,
-  hasLegacyPersistedIdentity,
   resolveCalculationProfile,
   type AyanamsaId,
   type CalculationLabels,
@@ -116,23 +115,10 @@ export function parseCalculationSystemChoice(value: unknown): CalculationSystemC
   return presetForCalculationSystem(choice) ? choice : null
 }
 
-/**
- * Whether charts computed with this preset can be saved today. Only settings
- * with a defined persisted identity can (spec Task 6 adds the rest); the
- * chart form shows other systems as view-only.
- */
-export function presetCanBeSaved(preset: CalculationPreset): boolean {
-  return Object.values(preset.sunriseByMode).some(
-    (sunrise) => sunrise !== undefined && hasLegacyPersistedIdentity({ ...preset.settings, sunrise }),
-  )
-}
-
 export interface CalculationSystemView {
   readonly choice: CalculationSystemChoice
   readonly preset: CalculationPresetId
   readonly labels: CalculationLabels
-  /** False while charts in this system cannot be saved yet (view only). */
-  readonly canSaveCharts: boolean
 }
 
 /** What GET/PUT /api/account/calculation-system return for a valid choice. */
@@ -143,14 +129,12 @@ export function calculationSystemView(choice: CalculationSystemChoice): Calculat
     choice,
     preset: preset.id,
     labels: describeCalculationSettings(preset.settings),
-    canSaveCharts: presetCanBeSaved(preset),
   })
 }
 
 export interface CalculationSystemCombination {
   readonly planetaryModel: PlanetaryModelId
   readonly ayanamsa: AyanamsaId
-  readonly canSaveCharts: boolean
 }
 
 /** Every supported model + ayanamsa combination, for building the selectors. */
@@ -159,7 +143,37 @@ export const CALCULATION_SYSTEM_COMBINATIONS: readonly CalculationSystemCombinat
     Object.freeze({
       planetaryModel: preset.settings.planetaryModel,
       ayanamsa: preset.settings.ayanamsa.id,
-      canSaveCharts: presetCanBeSaved(preset),
     }),
   ),
 )
+
+// ─── Naming a saved chart's system in lists ─────────────────────────
+
+/** `calculationSystem` in the chart list and detail responses; null when unknown (pasted charts). */
+export type ChartSystemLabels = Pick<CalculationLabels, 'system' | 'ayanamsa'> | null | undefined
+
+/** One short name for lists and badges: "Drik · Lahiri", "Sri Surya Siddhanta". */
+export function shortSystemLabel(labels: NonNullable<ChartSystemLabels>): string {
+  const model = labels.system.split(/ — | \(/)[0]
+  return model === labels.ayanamsa ? model : `${model} · ${labels.ayanamsa}`
+}
+
+/**
+ * The short system name for one entry of a chart picker, or null when every
+ * chart in it uses the same system and the name would only add noise.
+ */
+export function pickerSystemLabel(
+  chart: { readonly calculationSystem?: ChartSystemLabels },
+  charts: readonly { readonly calculationSystem?: ChartSystemLabels }[],
+): string | null {
+  if (!chart.calculationSystem) return null
+  const names = new Set(charts.flatMap(({ calculationSystem }) =>
+    calculationSystem ? [shortSystemLabel(calculationSystem)] : []))
+  return names.size > 1 ? shortSystemLabel(chart.calculationSystem) : null
+}
+
+/** {@link pickerSystemLabel} as text to append to a plain picker entry: " · Drik · Lahiri" or "". */
+export function pickerSystemSuffix(...args: Parameters<typeof pickerSystemLabel>): string {
+  const label = pickerSystemLabel(...args)
+  return label === null ? '' : ` · ${label}`
+}

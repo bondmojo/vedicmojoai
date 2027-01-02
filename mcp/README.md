@@ -38,9 +38,10 @@ Claude Desktop ──stdio──▶ this server ──HTTP──▶ Next.js app 
 **Calculation systems.** Birth-data tools accept `calculationProfile`
 (`drik_lahiri_v1` default, or `surya_siddhanta_makaranda_v1`). When the chosen
 system does not support a feature (SSS: Chara Dasha, Varshaphal, Gochar range,
-timeline), the tool returns a structured result
+timeline), or `compute_match` gets two charts from different systems, the tool returns a structured result
 `{ "unsupported": true, "code": "PROFILE_…", "feature": "…" }` instead of an
-error, and never a Drik value. Where the deployment has not enabled SSS
+error, and never a Drik value. Results for a saved chart name its system in
+`calculationSystem`. Where the deployment has not enabled SSS
 (`ENABLE_SSS_CALCULATION`), the routes answer 400 and the tools report that
 error. See `docs/computation_sss_makaranda.md`.
 

@@ -212,24 +212,6 @@ export class CalculationProfileUnavailableError extends Error {
   }
 }
 
-/**
- * Prevents a computation under settings without a defined persisted identity
- * from reaching legacy Drik deduplication. Task 6 replaces this boundary with
- * persisted settings provenance and settings-aware canonical identities.
- */
-export class CalculationProfilePersistenceUnavailableError extends Error {
-  readonly code = 'CALCULATION_PROFILE_PERSISTENCE_UNAVAILABLE'
-  readonly calculationProfile: CalculationPresetId | null
-
-  constructor(calculationProfile: CalculationPresetId | null) {
-    super(
-      `Calculation profile ${String(calculationProfile)} cannot be persisted until profile-safe chart identity and provenance are available.`
-    )
-    this.name = 'CalculationProfilePersistenceUnavailableError'
-    this.calculationProfile = calculationProfile
-  }
-}
-
 // ─── Resolution ─────────────────────────────────────────────────────
 
 export function isCalculationProfileId(value: unknown): value is CalculationPresetId {
@@ -388,9 +370,10 @@ export function presetForSettings(settings: CalculationSettings): CalculationPre
 }
 
 /**
- * Settings whose persisted identity is defined today: the Drik settings, which
- * keep the exact pre-migration compute-hash payload (requirements 6.2). Every
- * other settings record waits for Task 6's settings-aware identity.
+ * Settings saved under the pre-provenance chart identity: the Drik settings,
+ * which keep the exact original compute-hash payload so old and newly saved
+ * charts still dedupe (requirements 6.2). Every other settings record gets the
+ * settings-aware identity in `lib/chart-mapper.ts`.
  */
 export function hasLegacyPersistedIdentity(settings: CalculationSettings): boolean {
   return Object.values(DRIK_LAHIRI_V1.sunriseByMode).some(
@@ -434,8 +417,8 @@ export function describeCalculationSettings(settings: CalculationSettings): Calc
 
 /**
  * The reproduction record carried by a computed chart: settings, preset (if
- * any) and component versions. Not serialized or hashed here; settings-aware
- * persistence is Task 6.
+ * any) and component versions. `lib/chart-settings.ts` persists it with a saved
+ * chart and `lib/chart-mapper.ts` hashes it into the chart's identity.
  */
 export interface CalculationSettingsSnapshot {
   readonly preset: CalculationPresetId | null
@@ -463,7 +446,7 @@ export function calculationSettingsSnapshot(
 
 // ─── Feature capability errors ──────────────────────────────────────
 
-/** Features that consult the bound model's capabilities before computing. */
+/** Features that consult the bound model's capabilities before running. */
 export type CalculationFeature =
   | 'vimshottari'
   | 'vimshottari_subperiods'
@@ -472,6 +455,19 @@ export type CalculationFeature =
   | 'gochar_range'
   | 'timeline'
   | 'duration_analysis'
+  | 'ai_analysis'
+
+/** Every feature with its practitioner-facing name. */
+export const CALCULATION_FEATURE_LABELS: Readonly<Record<CalculationFeature, string>> = Object.freeze({
+  vimshottari: 'Vimshottari dasha',
+  vimshottari_subperiods: 'Antardashas and Pratyantardashas',
+  chara_dasha: 'Chara Dasha',
+  varshaphal: 'Varshaphal',
+  gochar_range: 'Gochar for a date range',
+  timeline: 'Duration Analyser',
+  duration_analysis: 'Duration Analysis',
+  ai_analysis: 'AI Analysis',
+})
 
 export type CalculationFeatureUnsupportedCode =
   | 'PROFILE_TEMPORAL_CONVENTION_UNRESOLVED'

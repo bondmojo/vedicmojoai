@@ -12,6 +12,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { resolveRequestUser } from '@/lib/auth'
+import { calculationErrorResponse } from '@/lib/calculation-errors'
 import { MatchRequestSchema, resolveChartsForMatch, computeMatchResult } from '../_shared'
 
 export async function POST(request: NextRequest) {
@@ -49,6 +50,8 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ result, tablesVersion: result.tablesVersion, engineVersion: result.engineVersion })
   } catch (error) {
+    const calculationResponse = calculationErrorResponse(error)
+    if (calculationResponse) return calculationResponse
     console.error('Preview compatibility match error:', error)
     return NextResponse.json(
       { error: 'Failed to preview match', message: error instanceof Error ? error.message : String(error) },

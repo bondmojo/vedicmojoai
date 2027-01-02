@@ -1,28 +1,24 @@
 /**
  * lib/unified-chart-create.ts — shared UnifiedChart creation from birth data.
  *
- * The single implementation of "Path A": compute the full chart via Swiss
- * Ephemeris, compute the Vimshottari dasha tree, map to the UnifiedChart
- * shape, dedup on chartHash, persist. Used by:
+ * The single implementation of "Path A": compute the full chart and its
+ * Vimshottari dasha tree in the requested calculation system, map to the
+ * UnifiedChart shape, dedup on chartHash, persist. Used by:
  *   - POST /api/unified-charts/from-compute (route is a thin wrapper)
  *   - scripts/migrate-saved-to-unified.ts (SavedChart → UnifiedChart promotion)
  */
 
 import { prisma } from '@/lib/db'
 import { computeFullChart } from '@/engine/compute'
-import { computeVimshottari } from '@/engine/computeVimshottari'
+import { calendarSeedForBirthInput, computeVimshottariForSettings } from '@/engine/compute/vimshottariCalendar'
 import {
   mapComputedToUnified,
   serializeDashaTree,
   type BirthPlace,
 } from '@/lib/chart-mapper'
 import { birthInputToUtcDate, normalizeBirthTime } from '@/engine/compute/time'
-import {
-  CalculationProfilePersistenceUnavailableError,
-  hasLegacyPersistedIdentity,
-  resolveCalculationSettings,
-  type CalculationProfileId,
-} from '@/engine/compute/profiles'
+import { resolveCalculationSettings, type CalculationProfileId } from '@/engine/compute/profiles'
+import { CHART_SETTINGS_SELECT, resolveStoredChartSettings, sameCalculationSystem } from '@/lib/chart-settings'
 
 export interface BirthDataInput {
   name: string
@@ -43,7 +39,8 @@ export interface BirthDataInput {
 }
 
 export interface CreateUnifiedResult {
-  status: 'created' | 'updated' | 'duplicate' | 'not_found'
+  /** `system_changed`: `existingChartId` belongs to another calculation system; nothing was written. */
+  status: 'created' | 'updated' | 'duplicate' | 'not_found' | 'system_changed'
   id: string
   name: string
   lagna?: string
@@ -57,26 +54,22 @@ export interface CreateUnifiedResult {
  * data (chartHash) is already stored under a *different* id — the name is
  * not updated in that case. When `input.existingChartId` is set, the birth
  * data is instead written onto that existing row (status="updated"),
- * enabling in-place edits of a previously saved chart.
+ * enabling in-place edits of a previously saved chart. An edit never changes
+ * the chart's calculation system: that is always a new chart (requirements 6.6).
  *
  * @throws when the ephemeris computation fails (e.g. Moon position missing).
  */
 export async function createUnifiedChartFromBirthData(
   input: BirthDataInput
 ): Promise<CreateUnifiedResult> {
-  // Only settings with a defined persisted identity may reach legacy Drik
-  // dedup; Task 6 adds settings-aware identity for the rest.
-  const { preset, settings } = resolveCalculationSettings({
+  const { settings } = resolveCalculationSettings({
     calculationProfile: input.calculationProfile,
     sunriseMode: input.sunriseMode,
   })
-  if (!hasLegacyPersistedIdentity(settings)) {
-    throw new CalculationProfilePersistenceUnavailableError(preset?.id ?? null)
-  }
 
   const time = normalizeBirthTime(input.time)
 
-  // Compute the full chart via Swiss Ephemeris
+  // Compute the full chart
   const chart = computeFullChart({
     date: input.date,
     time,
@@ -101,7 +94,13 @@ export async function createUnifiedChartFromBirthData(
     timezone: input.timezone,
   })
 
-  const dashaTree = computeVimshottari(moonPlanet.longitude, birthDate)
+  // The year basis comes from the settings, as in POST /api/compute.
+  const dashaTree = computeVimshottariForSettings({
+    settings,
+    moonLongitude: moonPlanet.longitude,
+    birthDate,
+    calendarSeed: () => calendarSeedForBirthInput(chart.input),
+  })
   const serializedDasha = serializeDashaTree(dashaTree)
 
   // Map to UnifiedChart create input
@@ -127,10 +126,13 @@ export async function createUnifiedChartFromBirthData(
     // 404 (never 403, Decision 5) if the caller doesn't own the chart being edited.
     const owned = await prisma.unifiedChart.findFirst({
       where: { id: input.existingChartId, userId: input.userId },
-      select: { id: true },
+      select: { id: true, name: true, ...CHART_SETTINGS_SELECT },
     })
     if (!owned) {
       return { status: 'not_found', id: input.existingChartId, name: input.name }
+    }
+    if (!sameCalculationSystem(resolveStoredChartSettings(owned).settings, settings)) {
+      return { status: 'system_changed', id: owned.id, name: owned.name }
     }
 
     const updated = await prisma.unifiedChart.update({

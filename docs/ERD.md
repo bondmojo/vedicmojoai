@@ -45,20 +45,20 @@
   needs to run migrations. No schema change for this half — connection
   routing only.
 
-## Unreleased compute-foundation note
+## Calculation system of saved charts (2026-12-27)
 
-- The SSS/Makaranda calculation (spec Tasks 3.0–5, 2026-11-23) adds no database
-  column, table, index, or SSS persistence path. Settings provenance is
-  deferred to Task 6; existing `UnifiedChart` rows remain Drik/Lahiri by
-  behavior (`lib/chart-settings.ts` resolves rows without
-  `birthInput.calculationProfile` to Drik) and are not recomputed. Until that
-  migration lands, `from-compute` rejects any settings without a legacy
-  persisted identity with `CALCULATION_PROFILE_PERSISTENCE_UNAVAILABLE` before
-  the legacy Drik hash/dedup lookup, and AI Analysis refuses such a chart the
-  same way; this is a guard, not a provisional storage format.
+- Migration `20261227120000_add_chart_calculation_provenance` (spec
+  surya-siddhanta-makaranda, Task 6) adds three nullable `UnifiedChart` columns:
+  `calculationPreset`, `calculationPresetVersion` and `calculationSettings`
+  (`{ settings, componentVersions }`, the source of truth). It labels existing
+  `compute` rows `drik_lahiri_v1` with the sunrise rule they used and empty
+  `componentVersions` (never recorded for them), and changes no chart data or
+  hash. `paste` rows stay null: their system is not known.
+- `lib/chart-settings.ts` reads the columns. A row without them falls back to
+  `birthInput.calculationProfile`, then to Drik; an unreadable record is an
+  error, never a guess.
 - `DashaTree` JSON may carry `fractionalDashaStatus` (`'complete'` |
-  `'unvalidated'`) on calendar-mapped (SSS) trees; Drik trees omit it. Not yet
-  persisted for SSS.
+  `'unvalidated'`) on calendar-mapped (SSS) trees; Drik trees omit it.
 
 ## Place reference data (v1.7) — `.kiro/specs/place-location-picker/`
 
@@ -326,6 +326,9 @@ table, column, index, relation, or migration.
 │ ── dedup & provenance ──                       │
 │    chartHash         TEXT     SHA-256          │
 │    sunriseMode       TEXT   default "precise"  │
+│    calculationPreset         TEXT?             │
+│    calculationPresetVersion  TEXT?             │
+│    calculationSettings       JSONB?            │
 │ ── ownership (v1.3) ──                         │
 │ FK userId            TEXT   → User.id          │
 │    createdAt         TSTZ                      │
@@ -337,11 +340,12 @@ table, column, index, relation, or migration.
 
 | Source | Origin | Domain columns | `chartInputV1` | Wave 1 on AI Analysis |
 |---|---|---|---|---|
-| `compute` | Birth data → deterministic Swiss Ephemeris engine (Path A) | Fully populated | `null` (synthesized on demand) | **Skipped** — `wave1_delta` built from domain columns |
+| `compute` | Birth data → deterministic engine, Drik or SSS (Path A) | Fully populated | `null` (synthesized on demand) | **Skipped** — `wave1_delta` built from domain columns |
 | `paste` | Practitioner-supplied `ChartInputV1` JSON (Path B) | `null` | Full pasted input | **Full Wave 1–4** LLM pipeline |
 
 - Deduplication: `chartHash` is SHA-256 of the canonical input (birth params for
-  compute, full JSON for paste). Unique per-user (`@@unique([userId, chartHash])`,
+  Drik compute charts; birth params, settings and component versions as
+  sorted-key JSON for every other system; full JSON for paste). Unique per-user (`@@unique([userId, chartHash])`,
   not globally) — two practitioners can each independently save a chart for the
   same birth data (e.g. a shared client). Duplicate submissions by the *same*
   user return their existing record.

@@ -27,6 +27,7 @@ import {
   type SerializedDashaTree,
 } from '@/lib/chart-mapper'
 import type { ComputedChart } from '@/engine/compute/types'
+import { DRIK_LAHIRI_V1, calculationSettingsSnapshot } from '@/engine/compute/profiles'
 
 const BIRTH_INPUT = {
   date: '1990-01-01',
@@ -69,6 +70,7 @@ const CHART = {
   planets: [{ planet: 'Moon', longitude: 123.45 }],
   ayanamsa: 24.1,
   sunriseMode: 'precise',
+  calculationSettings: calculationSettingsSnapshot(DRIK_LAHIRI_V1),
 } as ComputedChart
 
 function birthInputOf(place?: BirthPlace): Record<string, unknown> {
@@ -200,6 +202,7 @@ describe('persisted birthInput → chartInputV1.meta.birth_place round-trip (Req
       ayanamsa: 24.1,
       birthDatetime: new Date('1990-01-01T04:30:00Z'),
       name: 'Hash Stability Test',
+      settings: DRIK_LAHIRI_V1.settings,
     })?.meta.birth_place
   }
 

@@ -55,7 +55,7 @@ import {
   resolveCalculationProfile,
   type CalculationPresetId,
 } from '@/engine/compute/profiles'
-import { presetCanBeSaved, presetForCalculationSystem } from '@/lib/calculation-system'
+import { pickerSystemLabel, presetForCalculationSystem, type ChartSystemLabels } from '@/lib/calculation-system'
 import { apiErrorMessage, readJson } from '@/lib/api-error'
 import { formatDayTime } from '@/lib/format-display'
 
@@ -95,6 +95,7 @@ interface SavedChartSummary {
   source: string
   birthDatetime: string
   createdAt: string
+  calculationSystem?: ChartSystemLabels
 }
 
 interface ComputeForm {
@@ -295,9 +296,9 @@ export default function ComputePage() {
   // A preset that accepts only one sunrise mode has its own sunrise rule (SSS).
   const sunriseModeLocked = Object.keys(activePreset.sunriseByMode).length < 2
 
-  // The displayed result's own system decides whether it can be saved.
+  // The displayed result keeps the system it was computed in.
   const resultPreset = resolveCalculationProfile(resultBirthData?.calculationProfile ?? DEFAULT_CALCULATION_PROFILE_ID)
-  const resultCanBeSaved = presetCanBeSaved(resultPreset)
+  const analysisUnavailable = unsupportedReason(result, 'ai_analysis')
   const resultLabels = describeCalculationSettings(resultPreset.settings)
   // The form has moved on from the chart on screen: saving would store something else.
   const resultStale = resultBirthData !== null
@@ -465,11 +466,21 @@ export default function ComputePage() {
     }
   }
 
+  /** The chart on screen, in the system it was computed in, as from-compute takes it. */
+  function saveRequestBody() {
+    const place = placeToPersist(form, selectedPlace)
+    return {
+      ...birthInputFromForm(form, resultPreset.id),
+      name: form.name || 'Unnamed Chart',
+      existingChartId: linkedChartId ?? undefined,
+      ...(place ? { place } : {}),
+    }
+  }
+
   async function handleSaveChart() {
     if (!result || resultStale) return
     setSaving(true)
     setSaveMessage(null)
-    const place = placeToPersist(form, selectedPlace)
 
     try {
       // Save to the canonical UnifiedChart store (same as AI Analysis / Duration Analysis).
@@ -478,17 +489,7 @@ export default function ComputePage() {
       const res = await fetch('/api/unified-charts/from-compute', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: form.name || 'Unnamed Chart',
-          date: form.date,
-          time: form.time,
-          timezone: parseFloat(form.timezone),
-          latitude: parseFloat(form.latitude),
-          longitude: parseFloat(form.longitude),
-          sunriseMode: form.sunriseMode,
-          existingChartId: linkedChartId ?? undefined,
-          ...(place ? { place } : {}),
-        }),
+        body: JSON.stringify(saveRequestBody()),
       })
 
       if (res.status === 401) { router.push(LOGIN_PATH); return }
@@ -496,6 +497,9 @@ export default function ComputePage() {
       if (res.status === 201) {
         setSaveMessage('Chart saved to Unified Charts')
         setLoadedChartId(data.id) // further saves update this new chart, not duplicate it
+        // The new chart keeps this system; picking another one starts a separate chart.
+        setLoadedChartProfile(resultPreset.id)
+        setChosenProfile(null)
         fetchSavedCharts() // Refresh the list
       } else if (res.status === 200) {
         setSaveMessage('Chart updated')
@@ -519,24 +523,13 @@ export default function ComputePage() {
     if (!result || resultStale) return
     setAnalyzeSaving(true)
     setSaveMessage(null)
-    const place = placeToPersist(form, selectedPlace)
 
     try {
       // Save to UnifiedChart via Path A (compute), then navigate to analyze
       const res = await fetch('/api/unified-charts/from-compute', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: form.name || 'Unnamed Chart',
-          date: form.date,
-          time: form.time,
-          timezone: parseFloat(form.timezone),
-          latitude: parseFloat(form.latitude),
-          longitude: parseFloat(form.longitude),
-          sunriseMode: form.sunriseMode,
-          existingChartId: linkedChartId ?? undefined,
-          ...(place ? { place } : {}),
-        }),
+        body: JSON.stringify(saveRequestBody()),
       })
 
       if (res.status === 401) { router.push(LOGIN_PATH); return }
@@ -670,20 +663,26 @@ export default function ComputePage() {
                   <CommandList>
                     <CommandEmpty>No chart found.</CommandEmpty>
                     <CommandGroup>
-                      {savedCharts.map((chart) => (
+                      {savedCharts.map((chart) => {
+                        const system = pickerSystemLabel(chart, savedCharts)
+                        return (
                         <CommandItem
                           key={chart.id}
-                          value={`${chart.name} ${chart.lagna}`}
+                          value={[chart.name, chart.lagna, system].filter(Boolean).join(' ')}
                           onSelect={() => { setChartsOpen(false); return handleLoadChart(chart.id) }}
                         >
-                          <span className="truncate">{chart.name} ({chart.lagna})</span>
+                          <span className="min-w-0">
+                            <span className="block truncate">{chart.name} ({chart.lagna})</span>
+                            {system && <span className="block truncate text-xs text-muted-foreground">{system}</span>}
+                          </span>
                           <span className="ml-auto pl-2 text-xs text-muted-foreground whitespace-nowrap">
                             {chart.source === 'paste'
                               ? 'pasted'
                               : formatDayTime(chart.createdAt)}
                           </span>
                         </CommandItem>
-                      ))}
+                        )
+                      })}
                     </CommandGroup>
                   </CommandList>
                 </Command>
@@ -940,8 +939,8 @@ export default function ComputePage() {
                     type="button"
                     variant="secondary"
                     onClick={handleSaveChart}
-                    disabled={saving || !resultCanBeSaved || resultStale}
-                    aria-describedby={!resultCanBeSaved || resultStale ? 'save-blocked-reason' : undefined}
+                    disabled={saving || resultStale}
+                    aria-describedby={resultStale ? 'action-blocked-reason' : undefined}
                   >
                     {saving ? 'Saving...' : 'Save Chart'}
                   </Button>
@@ -953,20 +952,20 @@ export default function ComputePage() {
                     type="button"
                     variant="secondary"
                     onClick={handleRunAnalysis}
-                    disabled={analyzeSaving || !resultCanBeSaved || resultStale}
-                    aria-describedby={!resultCanBeSaved || resultStale ? 'save-blocked-reason' : undefined}
+                    disabled={analyzeSaving || resultStale || analysisUnavailable !== undefined}
+                    aria-describedby={resultStale || analysisUnavailable ? 'action-blocked-reason' : undefined}
                   >
                     {analyzeSaving ? 'Preparing...' : 'Run AI Analysis'}
                   </Button>
                 )}
 
-                {result && (!resultCanBeSaved || resultStale) && (
-                  <span id="save-blocked-reason" role="status" className="text-sm text-amber-700 dark:text-amber-400">
+                {result && (resultStale || analysisUnavailable) && (
+                  <span id="action-blocked-reason" role="status" className="text-sm text-amber-700 dark:text-amber-400">
                     {resultStale
                       ? formChanged
                         ? 'The form has changed since this chart was computed. Compute again to update it.'
                         : 'The calculation system has changed since this chart was computed. Compute again to update it.'
-                      : <>View only: {resultPreset.label} charts can&apos;t be saved or analysed yet.</>}
+                      : analysisUnavailable}
                   </span>
                 )}
 
@@ -983,7 +982,7 @@ export default function ComputePage() {
 
                 {/* Editing indicator — Save Chart updates this chart in place;
                     click "Save as new" to detach and create a separate chart instead. */}
-                {linkedChartId && (!result || resultCanBeSaved) && (
+                {linkedChartId && (
                   <span className="text-sm text-muted-foreground">
                     Editing a saved chart — Save Chart will update it.{' '}
                     <button
