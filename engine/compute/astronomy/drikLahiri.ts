@@ -52,16 +52,43 @@ const BODY_ORDER: ReadonlyArray<Exclude<AstronomyBody, 'Ketu'>> = [
   'Sun', 'Moon', 'Mars', 'Mercury', 'Jupiter', 'Venus', 'Saturn', 'Rahu',
 ]
 
-let ephePathSet = false
-export function ensureDrikEphemerisPath(): void {
-  if (ephePathSet) return
-  try {
-    const pkgJson = require.resolve('swisseph-v2/package.json')
-    swisseph.swe_set_ephe_path(path.join(path.dirname(pkgJson), 'ephe'))
-  } catch {
-    // The native library's Moshier fallback remains available in unusual bundles.
+/** Which model the Swiss Ephemeris library is really answering from. */
+export type DrikEphemerisSource = 'swiss' | 'moshier'
+
+let ephemerisSource: DrikEphemerisSource | null = null
+
+/**
+ * Points the library at the `.se1` data files shipped in `swisseph-v2/ephe`
+ * (1800–2399) and reports whether it is using them.
+ *
+ * The folder is built from the project root, like the prompt files
+ * (`engine/llm.ts`). Do not go back to `require.resolve()` or `createRequire()`:
+ * webpack rewrites both to its own module id, so the built app never found the
+ * files while vitest, which is not bundled, did.
+ *
+ * Without the files the library does not fail. It silently answers from its
+ * built-in Moshier model (Moon up to ~3″ off, true node up to ~1′), so the
+ * returned flags are the only evidence of which one is in use. A miss is logged
+ * and shown by `/api/health` rather than thrown, so charts stay available.
+ */
+export function ensureDrikEphemerisPath(): DrikEphemerisSource {
+  if (ephemerisSource) return ephemerisSource
+  const directory = path.join(process.cwd(), 'node_modules', 'swisseph-v2', 'ephe')
+  swisseph.swe_set_ephe_path(directory)
+  // J2000. The Sun reads the planet file, the Moon reads the Moon file.
+  const usesFiles = [swisseph.SE_SUN, swisseph.SE_MOON].every((body) => {
+    const result = swisseph.swe_calc_ut(2451545, body, swisseph.SEFLG_SWIEPH)
+    return 'rflag' in result && (result.rflag & swisseph.SEFLG_SWIEPH) !== 0
+  })
+  ephemerisSource = usesFiles ? 'swiss' : 'moshier'
+  if (!usesFiles) {
+    console.error(
+      '[ephemeris] The Swiss Ephemeris data files are not being read ' +
+      `(expected in ${directory}, or in SE_EPHE_PATH if that is set). ` +
+      'Drik charts are using the lower-precision Moshier model.'
+    )
   }
-  ephePathSet = true
+  return ephemerisSource
 }
 
 function setLahiriSiderealMode(): void {

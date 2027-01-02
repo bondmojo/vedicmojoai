@@ -28,7 +28,9 @@ const MOJO_DRIK_BIRTH = {
  */
 const DRIK_MOJO_ESTABLISHED_LONGITUDES: Readonly<Record<string, number>> = {
   // Source: engine/durationAnalysis/__fixtures__/mojo_wealth_range.json,
-  // captured from a fresh Drik compute before provider extraction.
+  // captured from a fresh Drik compute before provider extraction. The app was
+  // then running on the library's Moshier model (see ensureDrikEphemerisPath),
+  // so these are Moshier values. The Swiss files differ by up to 0.44″ here.
   Sun: 41.35229226263819,
   Moon: 347.7598318098759,
   Mars: 202.114658836293,
@@ -55,9 +57,10 @@ describe('extracted Drik/Lahiri provider regressions', { timeout: 120_000 }, () 
     }
     const rahu = chart.planets.find((planet) => planet.planet === 'Rahu')!
     const ketu = chart.planets.find((planet) => planet.planet === 'Ketu')!
-    // The duration-analysis snapshot predates this provider baseline and carries
-    // a different node value. Retain the profile's true-node invariant here;
-    // do not hide that provenance discrepancy with a wider numeric tolerance.
+    // The snapshot's node is a Moshier value, 17″ from the Swiss files: the true
+    // node is far more sensitive to the ephemeris than the planets are. Retain
+    // the profile's true-node invariant here; do not hide that difference with a
+    // wider numeric tolerance.
     expect(rahu.retrograde).toBe(true)
     expect(ketu.retrograde).toBe(true)
     expect(((ketu.longitude - rahu.longitude + 360) % 360)).toBeCloseTo(180, 12)
