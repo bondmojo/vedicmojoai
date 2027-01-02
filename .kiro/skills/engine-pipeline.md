@@ -69,10 +69,10 @@ inclusion: auto
 - Vimshottari goes through `computeVimshottariForSettings()`; `YEAR_DAYS` is
   reachable only for `gregorian_mean`. A calendar basis recomputes the model's
   own Moon; never feed it a rounded stored Moon.
-- Until Task 6 creates settings-aware persistence/hash provenance,
-  `createUnifiedChartFromBirthData()` rejects settings without
-  `hasLegacyPersistedIdentity()` with
-  `CalculationProfilePersistenceUnavailableError` before any legacy dedup lookup.
+- Saved charts store their settings. Read them with `resolveStoredChartSettings()`
+  and spread `CHART_SETTINGS_SELECT` into any Prisma `select` that feeds it. The
+  `chartHash` payload for Drik settings (`hasLegacyPersistedIdentity()`) must never
+  change; every other system hashes its settings and component versions too.
 - Public route/MCP schemas accept padded `HH:MM:SS.s` (up to six fractional
   digits). `engine/compute/time.ts` additionally normalizes old persisted
   unpadded hours for mappers/migrations. Use its split `PreciseUtcInstant` for

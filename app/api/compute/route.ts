@@ -149,6 +149,7 @@ export async function POST(request: NextRequest) {
     // that they are unavailable instead of letting the request fail.
     computeOrUnsupported(() => assertFeatureSupported(settings, 'varshaphal'), unsupportedFeatures)
     computeOrUnsupported(() => assertFeatureSupported(settings, 'gochar_range'), unsupportedFeatures)
+    computeOrUnsupported(() => assertFeatureSupported(settings, 'ai_analysis'), unsupportedFeatures)
 
     // Serialize dasha tree (convert Dates to ISO strings)
     const serializedDasha = dashaTree && {

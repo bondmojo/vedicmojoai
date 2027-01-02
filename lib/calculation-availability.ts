@@ -16,6 +16,7 @@
  */
 
 import {
+  CALCULATION_FEATURE_LABELS,
   CalculationSettingsValidationError,
   describeCalculationSettings,
   presetForSettings,
@@ -26,8 +27,11 @@ import {
   AYANAMSA_OPTIONS,
   CALCULATION_SYSTEM_COMBINATIONS,
   PLANETARY_MODEL_OPTIONS,
+  presetForCalculationSystem,
   supportedAyanamsasFor,
+  type CalculationSystemCombination,
 } from '@/lib/calculation-system'
+import { unsupportedFeaturesFor } from '@/lib/calculation-errors'
 
 /** Planetary models that a deployment must opt into, by environment variable. */
 const OPT_IN_PLANETARY_MODELS: Readonly<Partial<Record<PlanetaryModelId, string>>> = Object.freeze({
@@ -56,11 +60,19 @@ export function assertCalculationSettingsEnabled(settings: CalculationSettings):
   )
 }
 
+/** The names of the features a model + ayanamsa pair does not support yet. */
+function unavailableFeatures({ planetaryModel, ayanamsa }: CalculationSystemCombination): string[] {
+  const preset = presetForCalculationSystem({ planetaryModel, ayanamsa: { id: ayanamsa, adjustmentArcseconds: 0 } })
+  return preset
+    ? unsupportedFeaturesFor(preset.settings).map(({ feature }) => CALCULATION_FEATURE_LABELS[feature])
+    : []
+}
+
 /** The Account page's selector options, restricted to enabled models. */
 export function enabledCalculationSystemOptions() {
   const combinations = CALCULATION_SYSTEM_COMBINATIONS.filter((combination) =>
     isPlanetaryModelEnabled(combination.planetaryModel)
-  )
+  ).map((combination) => ({ ...combination, unavailableFeatures: unavailableFeatures(combination) }))
   return {
     planetaryModels: PLANETARY_MODEL_OPTIONS.filter((option) => isPlanetaryModelEnabled(option.id)).map((option) => ({
       ...option,

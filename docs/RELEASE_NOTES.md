@@ -16,6 +16,18 @@ Newest release first. Each entry covers one merge to `main`.
   had an AI analysis, because its wave outputs and run messages were not removed
   first. It now removes them, and the runs' report files on disk. Opening a
   deleted chart's page shows "Chart not found" instead of crashing.
+- **Save charts in Sri Surya Siddhanta.** Each saved chart now records its
+  calculation system, so the same person can have a Drik chart and an SSS chart
+  side by side. The Charts page, chart details, chart pickers and the delete
+  confirmation name the system.
+  Editing a saved chart never changes its system, and matchmaking asks for two
+  charts from the same system. AI Analysis, Duration Analyser and Duration
+  Analysis still need a Drik chart. Existing charts are labelled Drik + Lahiri by
+  the migration `20261227120000_add_chart_calculation_provenance`; their data does
+  not change. SSS still needs `ENABLE_SSS_CALCULATION=true`.
+- **Clearer Account page.** Readable in the light theme and on phones, full system
+  names, a note on what the chosen system does not support yet, and a Copy button
+  for a new MCP token.
 - **Chart Computation page fixes.** Choose the calculation system on the form as
   well as in Account. Save and Run AI Analysis now store the chart on screen:
   they are disabled after birth details change until you compute again (before,
@@ -49,7 +61,7 @@ Newest release first. Each entry covers one merge to `main`.
   within 0.01″ (JHora's traced sunrise search), every MD/AD/PD within ±2 s; see
   `docs/computation_sss_makaranda.md`. Chara Dasha,
   Varshaphal, Gochar range, timeline and Duration Analysis answer 422 for SSS;
-  SSS charts cannot be saved yet. Calculations are now settings records with
+  Calculations are now settings records with
   presets; Drik/Lahiri output is unchanged. MCP tools return a structured
   `unsupported` result instead of an error for these cases.
 

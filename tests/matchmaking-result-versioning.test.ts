@@ -71,6 +71,10 @@ function chart(id: string, storedMoonLongitude: string): ChartForMatch {
     lagna: 'Aries',
     planets: null,
     relationships: null,
+    calculationPreset: null,
+    calculationSettings: null,
+    birthInput: null,
+    sunriseMode: 'precise',
   }
 }
 

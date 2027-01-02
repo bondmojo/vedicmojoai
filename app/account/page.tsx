@@ -9,6 +9,11 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import PageHeader from '@/app/components/PageHeader'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 interface TokenMeta {
   label: string | null
@@ -21,31 +26,53 @@ interface CalculationSystemResponse {
   choice: { planetaryModel: string; ayanamsa: { id: string; adjustmentArcseconds: number } }
   labels: { system: string; ayanamsa: string; vimshottariYearBasis: string }
   isDefault: boolean
-  canSaveCharts: boolean
   storedValueInvalid?: boolean
   options: {
     planetaryModels: { id: string; label: string; supportedAyanamsas: string[] }[]
     ayanamsas: { id: string; label: string }[]
-    combinations: { planetaryModel: string; ayanamsa: string; canSaveCharts: boolean }[]
+    combinations: { planetaryModel: string; ayanamsa: string; unavailableFeatures: string[] }[]
   }
 }
 
+// ─── Page ───────────────────────────────────────────────────────────
+
 export default function AccountPage() {
   const router = useRouter()
-  const [tokenMeta, setTokenMeta] = useState<TokenMeta | null>(null)
-  const [loadingMeta, setLoadingMeta] = useState(true)
-  const [revealedToken, setRevealedToken] = useState<string | null>(null)
-  const [label, setLabel] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
-  // Default calculation system for new charts.
+  const handleLogout = async () => {
+    await fetch('/api/auth/logout', { method: 'POST' })
+    router.push('/login')
+    router.refresh()
+  }
+
+  return (
+    <main className="min-h-screen p-4 sm:p-8">
+      <div className="mx-auto max-w-3xl">
+        <div className="flex items-start justify-between gap-4">
+          <PageHeader title="Account" subtitle="How your new charts are calculated, and access for Claude Desktop." />
+          <Button variant="outline" onClick={handleLogout}>Log out</Button>
+        </div>
+        <div className="space-y-6">
+          <CalculationSystemCard />
+          <McpTokenCard />
+        </div>
+      </div>
+    </main>
+  )
+}
+
+// ─── Calculation system ─────────────────────────────────────────────
+
+/** Long system names wrap to a second line instead of being cut off. */
+const WRAPPING_TRIGGER = 'h-auto min-h-10 whitespace-normal text-left [&>span]:line-clamp-2'
+
+function CalculationSystemCard() {
   const [system, setSystem] = useState<CalculationSystemResponse | null>(null)
   const [modelDraft, setModelDraft] = useState('')
   const [ayanamsaDraft, setAyanamsaDraft] = useState('')
-  const [systemBusy, setSystemBusy] = useState(false)
-  const [systemMessage, setSystemMessage] = useState<string | null>(null)
-  const [systemError, setSystemError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   const applySystem = useCallback((data: CalculationSystemResponse) => {
     setSystem(data)
@@ -59,34 +86,34 @@ export default function AccountPage() {
         if (!res.ok) throw new Error('Could not load your calculation system.')
         applySystem(await res.json())
       })
-      .catch((err) => setSystemError(err instanceof Error ? err.message : 'Could not load your calculation system.'))
+      .catch((err) => setError(err instanceof Error ? err.message : 'Could not load your calculation system.'))
   }, [applySystem])
 
-  const supportedAyanamsas =
-    system?.options.planetaryModels.find((model) => model.id === modelDraft)?.supportedAyanamsas ?? []
+  const supportedBy = (planetaryModel: string) =>
+    system?.options.planetaryModels.find((model) => model.id === planetaryModel)?.supportedAyanamsas ?? []
 
   const handleModelChange = (planetaryModel: string) => {
     setModelDraft(planetaryModel)
-    setSystemMessage(null)
-    const supported = system?.options.planetaryModels.find((model) => model.id === planetaryModel)?.supportedAyanamsas ?? []
+    setSaved(false)
+    const supported = supportedBy(planetaryModel)
     if (!supported.includes(ayanamsaDraft) && supported.length > 0) setAyanamsaDraft(supported[0])
   }
 
-  const draftViewOnly =
+  const draftEdited =
+    system !== null &&
+    (modelDraft !== system.choice.planetaryModel || ayanamsaDraft !== system.choice.ayanamsa.id)
+  // An unreadable stored choice must be replaceable even with the default selected.
+  const canSave = draftEdited || system?.storedValueInvalid === true
+
+  const unavailableFeatures =
     system?.options.combinations.find(
       (combination) => combination.planetaryModel === modelDraft && combination.ayanamsa === ayanamsaDraft,
-    )?.canSaveCharts === false
+    )?.unavailableFeatures ?? []
 
-  // An unreadable stored choice must be replaceable even with the default selected.
-  const systemChanged =
-    system !== null &&
-    (system.storedValueInvalid === true ||
-      modelDraft !== system.choice.planetaryModel || ayanamsaDraft !== system.choice.ayanamsa.id)
-
-  const handleSaveSystem = async () => {
-    setSystemBusy(true)
-    setSystemError(null)
-    setSystemMessage(null)
+  const handleSave = async () => {
+    setBusy(true)
+    setError(null)
+    setSaved(false)
     try {
       const res = await fetch('/api/account/calculation-system', {
         method: 'PUT',
@@ -95,18 +122,115 @@ export default function AccountPage() {
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
-        setSystemError(data.error || 'Failed to save the calculation system.')
+        setError(data.error || 'Failed to save the calculation system.')
         return
       }
       applySystem(data)
-      setSystemMessage('Saved. New charts on the Chart Computation page will use this system.')
+      setSaved(true)
+    } catch {
+      setError('Network error. Your choice was not saved.')
     } finally {
-      setSystemBusy(false)
+      setBusy(false)
     }
   }
 
+  return (
+    <Card role="region" aria-labelledby="calc-system-heading">
+      <CardHeader>
+        <h2 id="calc-system-heading" className="font-semibold leading-none tracking-tight">Calculation system</h2>
+        <CardDescription>
+          Used for every new chart. Charts you have already saved keep the system they were computed with.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-5">
+        {error && <Notice tone="error">{error}</Notice>}
+        {system?.storedValueInvalid && (
+          <Notice tone="warning">
+            Your saved choice is no longer supported, so the default is shown. Save a new choice.
+          </Notice>
+        )}
+
+        {system === null ? (
+          !error && <p className="text-sm text-muted-foreground">Loading…</p>
+        ) : (
+          <>
+            <dl className="grid gap-x-6 gap-y-3 rounded-lg bg-muted px-4 py-3 text-sm sm:grid-cols-3">
+              <Fact term={system.isDefault ? 'In use now (app default)' : 'In use now'}>{system.labels.system}</Fact>
+              <Fact term="Ayanamsa">{system.labels.ayanamsa}</Fact>
+              <Fact term="Vimshottari years">{system.labels.vimshottariYearBasis}</Fact>
+            </dl>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="account-model" className="mb-1 block text-sm font-medium">Planetary model</label>
+                <Select value={modelDraft} onValueChange={handleModelChange} disabled={busy}>
+                  <SelectTrigger id="account-model" className={WRAPPING_TRIGGER}><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {system.options.planetaryModels.map((model) => (
+                      <SelectItem key={model.id} value={model.id}>{model.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <label htmlFor="account-ayanamsa" className="mb-1 block text-sm font-medium">Ayanamsa</label>
+                <Select
+                  value={ayanamsaDraft}
+                  onValueChange={(ayanamsa) => { setAyanamsaDraft(ayanamsa); setSaved(false) }}
+                  disabled={busy}
+                >
+                  <SelectTrigger id="account-ayanamsa" className={WRAPPING_TRIGGER}><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {system.options.ayanamsas.map((ayanamsa) => {
+                      const supported = supportedBy(modelDraft).includes(ayanamsa.id)
+                      return (
+                        <SelectItem key={ayanamsa.id} value={ayanamsa.id} disabled={!supported}>
+                          {supported ? ayanamsa.label : `${ayanamsa.label} (not available with this model)`}
+                        </SelectItem>
+                      )
+                    })}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            {unavailableFeatures.length > 0 && (
+              <Notice tone="warning">
+                You can compute and save charts in this system. Not available with it yet:{' '}
+                {unavailableFeatures.join(', ')}.
+              </Notice>
+            )}
+
+            <div className="flex flex-wrap items-center gap-3">
+              <Button onClick={handleSave} disabled={busy || !canSave}>{busy ? 'Saving…' : 'Save'}</Button>
+              <p role="status" className="text-sm text-muted-foreground">
+                {saved
+                  ? 'Saved. New charts will use this system.'
+                  : draftEdited && !busy
+                    ? 'Not saved yet.'
+                    : ''}
+              </p>
+            </div>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+// ─── MCP token ──────────────────────────────────────────────────────
+
+function McpTokenCard() {
+  const [tokenMeta, setTokenMeta] = useState<TokenMeta | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [revealedToken, setRevealedToken] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
+  const [label, setLabel] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
   const loadMeta = useCallback(async () => {
-    setLoadingMeta(true)
+    setLoading(true)
     try {
       const res = await fetch('/api/account/mcp-token')
       if (res.ok) {
@@ -114,7 +238,7 @@ export default function AccountPage() {
         setTokenMeta(data.token)
       }
     } finally {
-      setLoadingMeta(false)
+      setLoading(false)
     }
   }, [])
 
@@ -126,6 +250,7 @@ export default function AccountPage() {
     setBusy(true)
     setError(null)
     setRevealedToken(null)
+    setCopied(false)
     try {
       const res = await fetch('/api/account/mcp-token', {
         method: 'POST',
@@ -161,179 +286,108 @@ export default function AccountPage() {
     }
   }
 
-  const handleLogout = async () => {
-    await fetch('/api/auth/logout', { method: 'POST' })
-    router.push('/login')
-    router.refresh()
+  const handleCopy = async (token: string) => {
+    try {
+      await navigator.clipboard.writeText(token)
+      setCopied(true)
+    } catch {
+      setError('Could not copy. Select the token and copy it yourself.')
+    }
   }
 
   return (
-    <main className="min-h-screen p-8">
-      <div className="max-w-2xl mx-auto space-y-8">
-        <h1 className="text-3xl font-bold">Account</h1>
+    <Card role="region" aria-labelledby="mcp-token-heading">
+      <CardHeader>
+        <h2 id="mcp-token-heading" className="font-semibold leading-none tracking-tight">MCP token</h2>
+        <CardDescription>
+          Lets Claude Desktop use this app as you. Only one token works at a time: generating a new one
+          revokes the old one.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-5">
+        {error && <Notice tone="error">{error}</Notice>}
 
-        <section className="rounded-lg border border-gray-700 bg-gray-800/50 p-6">
-          <button
-            onClick={handleLogout}
-            className="rounded-lg bg-gray-700 px-4 py-2 text-sm font-semibold text-gray-100 hover:bg-gray-600 transition-colors"
-          >
-            Log out
-          </button>
-        </section>
-
-        <section className="rounded-lg border border-gray-700 bg-gray-800/50 p-6 space-y-4" aria-labelledby="calc-system-heading">
-          <div>
-            <h2 id="calc-system-heading" className="text-lg font-semibold">Calculation system</h2>
-            <p className="text-sm text-gray-400 mt-1">
-              The planetary model and ayanamsa that new charts use. Charts you have already
-              saved keep the system they were computed with.
-            </p>
-          </div>
-
-          {systemError && (
-            <div role="alert" className="rounded-lg border border-red-800 bg-red-900/30 px-3 py-2 text-sm text-red-300">
-              {systemError}
-            </div>
-          )}
-          {system?.storedValueInvalid && (
-            <div className="rounded-lg border border-amber-700 bg-amber-900/20 px-3 py-2 text-sm text-amber-200">
-              Your saved choice is no longer supported, so the default is shown. Save a new choice.
-            </div>
-          )}
-
-          {system === null ? (
-            !systemError && <p className="text-sm text-gray-400">Loading…</p>
-          ) : (
-            <>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <label className="block text-sm">
-                  <span className="text-gray-300">Planetary model</span>
-                  <select
-                    value={modelDraft}
-                    onChange={(e) => handleModelChange(e.target.value)}
-                    disabled={systemBusy}
-                    className="mt-1 block w-full rounded-lg bg-gray-900 border border-gray-700 px-3 py-2 text-sm text-gray-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none"
-                  >
-                    {system.options.planetaryModels.map((model) => (
-                      <option key={model.id} value={model.id}>{model.label}</option>
-                    ))}
-                  </select>
-                </label>
-                <label className="block text-sm">
-                  <span className="text-gray-300">Ayanamsa</span>
-                  <select
-                    value={ayanamsaDraft}
-                    onChange={(e) => { setAyanamsaDraft(e.target.value); setSystemMessage(null) }}
-                    disabled={systemBusy}
-                    className="mt-1 block w-full rounded-lg bg-gray-900 border border-gray-700 px-3 py-2 text-sm text-gray-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none"
-                  >
-                    {system.options.ayanamsas.map((ayanamsa) => {
-                      const supported = supportedAyanamsas.includes(ayanamsa.id)
-                      return (
-                        <option key={ayanamsa.id} value={ayanamsa.id} disabled={!supported}>
-                          {supported ? ayanamsa.label : `${ayanamsa.label} (not yet available with this model)`}
-                        </option>
-                      )
-                    })}
-                  </select>
-                </label>
-              </div>
-
-              <p className="text-xs text-gray-400">
-                Current: <span className="text-gray-200">{system.labels.system}</span> ·{' '}
-                <span className="text-gray-200">{system.labels.ayanamsa}</span> ayanamsa ·
-                Vimshottari years: {system.labels.vimshottariYearBasis}
-                {system.isDefault && ' (app default)'}
-              </p>
-              {draftViewOnly && (
-                <p className="text-xs text-amber-300">
-                  Charts in this system can be computed and viewed. Saving them, and AI Analysis
-                  on them, are not available yet.
-                </p>
-              )}
-
-              <div className="flex items-center gap-3">
-                <button
-                  onClick={handleSaveSystem}
-                  disabled={systemBusy || !systemChanged}
-                  className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50 transition-colors"
-                >
-                  {systemBusy ? 'Saving…' : 'Save'}
-                </button>
-                {systemMessage && <p role="status" className="text-sm text-emerald-400">{systemMessage}</p>}
-              </div>
-            </>
-          )}
-        </section>
-
-        <section className="rounded-lg border border-gray-700 bg-gray-800/50 p-6 space-y-4">
-          <div>
-            <h2 className="text-lg font-semibold">MCP Token</h2>
-            <p className="text-sm text-gray-400 mt-1">
-              Lets Claude Desktop authenticate to this app as you (see mcp/README.md).
-              Only one active token at a time — generating a new one revokes the old one.
-            </p>
-          </div>
-
-          {error && (
-            <div className="rounded-lg border border-red-800 bg-red-900/30 px-3 py-2 text-sm text-red-300">
-              {error}
-            </div>
-          )}
-
-          {revealedToken && (
-            <div className="rounded-lg border border-amber-700 bg-amber-900/20 px-3 py-3 text-sm space-y-2">
-              <p className="text-amber-200 font-medium">
-                Copy this now — it won&apos;t be shown again.
-              </p>
-              <code className="block break-all rounded bg-gray-900 px-3 py-2 text-xs text-gray-200">
+        {revealedToken && (
+          <Notice tone="warning">
+            <p className="font-medium">Copy this now. It won&apos;t be shown again.</p>
+            <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
+              <code className="min-w-0 flex-1 break-all rounded-md border border-border bg-card px-3 py-2 text-xs text-foreground">
                 {revealedToken}
               </code>
+              <Button variant="outline" className="text-foreground" onClick={() => handleCopy(revealedToken)}>
+                {copied ? 'Copied' : 'Copy'}
+              </Button>
             </div>
-          )}
+          </Notice>
+        )}
 
-          {loadingMeta ? (
-            <p className="text-sm text-gray-400">Loading…</p>
-          ) : tokenMeta ? (
-            <div className="text-sm text-gray-300 space-y-1">
-              <p><span className="text-gray-500">Label:</span> {tokenMeta.label || '(none)'}</p>
-              <p><span className="text-gray-500">Created:</span> {new Date(tokenMeta.createdAt).toLocaleString()}</p>
-              <p>
-                <span className="text-gray-500">Last used:</span>{' '}
-                {tokenMeta.lastUsedAt ? new Date(tokenMeta.lastUsedAt).toLocaleString() : 'Never'}
-              </p>
-            </div>
-          ) : (
-            <p className="text-sm text-gray-400">No active token.</p>
-          )}
+        {loading ? (
+          <p className="text-sm text-muted-foreground">Loading…</p>
+        ) : tokenMeta ? (
+          <dl className="grid gap-x-6 gap-y-3 rounded-lg bg-muted px-4 py-3 text-sm sm:grid-cols-3">
+            <Fact term="Active token">{tokenMeta.label || 'No label'}</Fact>
+            <Fact term="Created">{new Date(tokenMeta.createdAt).toLocaleString()}</Fact>
+            <Fact term="Last used">
+              {tokenMeta.lastUsedAt ? new Date(tokenMeta.lastUsedAt).toLocaleString() : 'Never'}
+            </Fact>
+          </dl>
+        ) : (
+          <p className="text-sm text-muted-foreground">No active token.</p>
+        )}
 
-          <div className="flex flex-col sm:flex-row gap-2 pt-2">
-            <input
+        <div>
+          <label htmlFor="mcp-token-label" className="mb-1 block text-sm font-medium">
+            Label for a new token (optional)
+          </label>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Input
+              id="mcp-token-label"
               type="text"
-              placeholder="Label (optional, e.g. laptop)"
+              placeholder="e.g. laptop"
               value={label}
               onChange={(e) => setLabel(e.target.value)}
-              className="flex-1 rounded-lg bg-gray-900 border border-gray-700 px-3 py-2 text-sm text-gray-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none"
+              className="sm:flex-1"
             />
-            <button
-              onClick={handleGenerate}
-              disabled={busy}
-              className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50 transition-colors whitespace-nowrap"
-            >
+            <Button onClick={handleGenerate} disabled={busy}>
               {tokenMeta ? 'Generate new token' : 'Generate token'}
-            </button>
+            </Button>
             {tokenMeta && (
-              <button
+              <Button
+                variant="outline"
                 onClick={handleRevoke}
                 disabled={busy}
-                className="rounded-lg border border-red-800 px-4 py-2 text-sm font-semibold text-red-300 hover:bg-red-900/30 disabled:opacity-50 transition-colors whitespace-nowrap"
+                className="text-red-700 hover:text-red-700 dark:text-red-400 dark:hover:text-red-400"
               >
                 Revoke
-              </button>
+              </Button>
             )}
           </div>
-        </section>
-      </div>
-    </main>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+// ─── Shared pieces ──────────────────────────────────────────────────
+
+function Fact({ term, children }: { term: string; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs text-muted-foreground">{term}</dt>
+      <dd className="mt-0.5 break-words font-medium">{children}</dd>
+    </div>
+  )
+}
+
+const NOTICE_TONES = {
+  error: 'border-unfavorable/40 bg-unfavorable-muted text-unfavorable',
+  warning: 'border-cautionary/40 bg-cautionary-muted text-cautionary',
+}
+
+function Notice({ tone, children }: { tone: keyof typeof NOTICE_TONES; children: React.ReactNode }) {
+  return (
+    <div role={tone === 'error' ? 'alert' : undefined} className={`rounded-lg border px-4 py-3 text-sm ${NOTICE_TONES[tone]}`}>
+      {children}
+    </div>
   )
 }

@@ -10,6 +10,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { resolveRequestUser } from '@/lib/auth'
+import { calculationErrorResponse } from '@/lib/calculation-errors'
 import { MATCHMAKING_TABLES_VERSION } from '@/engine/compute/matchmakingTables'
 import { MatchRequestSchema, resolveChartsForMatch, computeMatchResult } from './_shared'
 
@@ -82,6 +83,8 @@ export async function POST(request: NextRequest) {
       { status: 201 }
     )
   } catch (error) {
+    const calculationResponse = calculationErrorResponse(error)
+    if (calculationResponse) return calculationResponse
     console.error('Create compatibility match error:', error)
     return NextResponse.json(
       { error: 'Failed to create match', message: error instanceof Error ? error.message : String(error) },

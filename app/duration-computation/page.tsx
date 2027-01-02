@@ -13,6 +13,7 @@
 
 import { useEffect, useState } from 'react'
 import { DurationCategory } from '@/lib/durationTypes'
+import { pickerSystemSuffix, type ChartSystemLabels } from '@/lib/calculation-system'
 import DashaPeriodPicker, { SelectedPeriod } from '@/app/components/DashaPeriodPicker'
 import DurationComputationResults, { TimelineResponse } from '@/app/components/DurationComputationResults'
 import PageHeader from '@/app/components/PageHeader'
@@ -31,6 +32,7 @@ interface UnifiedChartSummary {
   id: string
   name: string
   lagna: string
+  calculationSystem?: ChartSystemLabels
 }
 
 interface DashaPeriodRaw {
@@ -201,7 +203,7 @@ export default function DurationComputationPage() {
                   <SelectContent>
                     {charts.map((c) => (
                       <SelectItem key={c.id} value={c.id}>
-                        {c.name} ({c.lagna})
+                        {c.name} ({c.lagna}){pickerSystemSuffix(c, charts)}
                       </SelectItem>
                     ))}
                   </SelectContent>

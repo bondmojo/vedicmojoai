@@ -53,6 +53,7 @@ export const SSS_CAPABILITIES: ModelCapabilities = Object.freeze({
   varshaphal: false,
   gocharRange: false,
   durationAnalysis: false,
+  aiAnalysis: false,
   sunrisePoints: 'model_neutral',
   kundaLagna: false,
   strengthsJhoraVerification: 'unverified',

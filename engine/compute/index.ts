@@ -38,7 +38,6 @@ export type {
 } from './profiles'
 export {
   CalculationFeatureUnsupportedError,
-  CalculationProfilePersistenceUnavailableError,
   CalculationProfileUnavailableError,
   CalculationProfileValidationError,
   CalculationSettingsValidationError,

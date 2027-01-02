@@ -15,6 +15,8 @@ import { UNREACHABLE_MESSAGE } from '@/lib/session-redirect'
 interface DeleteChartProps {
   chartId: string
   chartName: string
+  /** Short calculation-system name: one person can have a chart in each system. */
+  systemLabel?: string
   /** Called once the chart is gone. The caller removes it from view. */
   onDeleted: () => void
 }
@@ -44,7 +46,7 @@ export default function DeleteChartButton({
         type="button"
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
-        aria-label={`Delete chart ${chart.chartName}`}
+        aria-label={`Delete chart ${chart.chartName}${chart.systemLabel ? ` (${chart.systemLabel})` : ''}`}
         className={className}
       >
         Delete
@@ -57,6 +59,7 @@ export default function DeleteChartButton({
 export function DeleteChartDialog({
   chartId,
   chartName,
+  systemLabel,
   onDeleted,
   onClose,
 }: DeleteChartProps & { onClose: () => void }) {
@@ -120,6 +123,7 @@ export function DeleteChartDialog({
         Delete &ldquo;{chartName}&rdquo;?
       </h2>
       <div id={descriptionId} className="mt-3 text-sm text-gray-300">
+        {systemLabel && <p className="mb-2">Calculation system: {systemLabel}</p>}
         <p>This can&apos;t be undone. Deleting the chart also deletes its:</p>
         <ul className="mt-2 list-disc space-y-1 pl-5">
           <li>AI analysis runs and reports</li>

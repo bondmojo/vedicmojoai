@@ -1,19 +1,20 @@
 # Computation — Sri Surya Siddhanta (generalized Makaranda)
 
-**Status (2026-11-23):** spec Tasks 3.0–5 of
+**Status (2026-12-27):** spec Tasks 3.0–6 of
 `.kiro/specs/surya-siddhanta-makaranda/` are implemented. The SSS natal chart and
 its Vimshottari tree are computed by `POST /api/compute` with
-`calculationProfile: 'surya_siddhanta_makaranda_v1'`. SSS charts **cannot be
-saved** yet (Task 6), and the UI does not offer the preset yet (Task 8). Drik/Lahiri
-output is unchanged and remains the default.
+`calculationProfile: 'surya_siddhanta_makaranda_v1'`, and saved by
+`POST /api/unified-charts/from-compute` with the same field. The UI offers SSS on
+`/account` and on the Chart Computation form. Drik/Lahiri output is unchanged and
+remains the default.
 
 Formula source: `docs/reference/surya-siddhanta-makaranda/jhora-8.0-sss-formula-memo-2026-11-22.md`
 (JHora 8.0, traced). Fixtures: `docs/reference/surya-siddhanta-makaranda/fixtures.md`.
 
 **Deployment opt-in:** SSS is reachable only where `ENABLE_SSS_CALCULATION=true`
 (default off; `lib/calculation-availability.ts`). With it off, `/account` hides
-SSS and the compute, Varshaphal and Gochar routes (and the MCP tools that call
-them) answer 400 naming the `planetaryModel` axis. The engine is not gated.
+SSS and the compute, save, Varshaphal and Gochar routes (and the MCP tools that
+call them) answer 400 naming the `planetaryModel` axis. The engine is not gated.
 
 ## Settings, presets and bound models
 
@@ -91,9 +92,16 @@ The sunrise-based residuals equal memo §11.2's table (tests hold them within
 
 Kunda Lagna is omitted (`ComputedChart.unsupportedPoints`); Chara Dasha and
 Varshaphal return `PROFILE_TEMPORAL_CONVENTION_UNRESOLVED`; Gochar range,
-timeline and Duration Analysis return `PROFILE_FEATURE_UNSUPPORTED`; Shadbala and
+timeline, Duration Analysis and AI Analysis return `PROFILE_FEATURE_UNSUPPORTED`; Shadbala and
 Bhava Bala carry `jhoraVerification: 'unverified'`. Indu/Varnada degree rules
-rest on one chart (memo §11.3). Saving SSS charts is Task 6.
+rest on one chart (memo §11.3).
+
+## Saved SSS charts
+
+A saved chart stores its settings and component versions, and both are part of its
+`chartHash`. After a change to the SSS formulas (a new component version), saving
+the same birth data creates a new chart beside the old one, and matchmaking refuses
+to score the two versions against each other.
 
 ## Verify
 

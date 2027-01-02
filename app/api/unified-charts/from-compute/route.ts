@@ -1,9 +1,10 @@
 /**
  * POST /api/unified-charts/from-compute — Path A: Compute from birth data.
  *
- * Accepts birth data (date, time, timezone, lat/lng), runs the deterministic
- * compute engine (Swiss Ephemeris), computes the Vimshottari dasha tree,
- * and persists the result as a UnifiedChart with source="compute".
+ * Accepts birth data (date, time, timezone, lat/lng) and an optional
+ * calculation profile, runs the deterministic compute engine, computes the
+ * Vimshottari dasha tree, and persists the result as a UnifiedChart with
+ * source="compute" and the calculation settings that produced it.
  *
  * Since all foundation data is computed deterministically, Wave 1 is
  * skipped when AI analysis is later triggered on this chart.
@@ -16,10 +17,9 @@ import { createUnifiedChartFromBirthData } from '@/lib/unified-chart-create'
 import { resolveRequestUser } from '@/lib/auth'
 import { PLACE_KINDS } from '@/lib/place-form'
 import type { PlaceKind } from '@/lib/places-normalize'
-import {
-  CalculationProfilePersistenceUnavailableError,
-  CalculationProfileUnavailableError,
-} from '@/engine/compute/profiles'
+import { resolveCalculationSettings } from '@/engine/compute/profiles'
+import { assertCalculationSettingsEnabled } from '@/lib/calculation-availability'
+import { calculationErrorResponse } from '@/lib/calculation-errors'
 
 // ─── Input Validation ───────────────────────────────────────────────
 
@@ -96,11 +96,25 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    // A calculation system this deployment has not enabled is a 400, as in
+    // POST /api/compute (lib/calculation-availability.ts).
+    assertCalculationSettingsEnabled(resolveCalculationSettings(parsed.data).settings)
+
     // Shared Path A implementation — also used by the SavedChart migration.
     const result = await createUnifiedChartFromBirthData({ ...parsed.data, userId })
 
     if (result.status === 'not_found') {
       return NextResponse.json({ error: 'Chart not found' }, { status: 404 })
+    }
+
+    if (result.status === 'system_changed') {
+      return NextResponse.json(
+        {
+          error: `"${result.name}" was saved in another calculation system, and saved charts keep their system. Save this as a new chart instead.`,
+          code: 'CALCULATION_SYSTEM_CHANGED',
+        },
+        { status: 422 }
+      )
     }
 
     if (result.status === 'duplicate') {
@@ -143,15 +157,8 @@ export async function POST(request: NextRequest) {
       { status: 201 }
     )
   } catch (error) {
-    if (
-      error instanceof CalculationProfileUnavailableError ||
-      error instanceof CalculationProfilePersistenceUnavailableError
-    ) {
-      return NextResponse.json(
-        { error: error.message, code: error.code, calculationProfile: error.calculationProfile },
-        { status: 422 }
-      )
-    }
+    const calculationResponse = calculationErrorResponse(error)
+    if (calculationResponse) return calculationResponse
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === 'P2025'

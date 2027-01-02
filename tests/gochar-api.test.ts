@@ -196,6 +196,11 @@ describe('POST /api/gochar', () => {
         moonLongitude: true,
         lagnaLongitude: true,
         userId: true,
+        // The chart's own calculation settings decide whether Gochar may run.
+        calculationPreset: true,
+        calculationSettings: true,
+        birthInput: true,
+        sunriseMode: true,
       },
     })
   })

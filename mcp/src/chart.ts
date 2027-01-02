@@ -55,7 +55,9 @@ export interface NormalizedChart {
   birthInput?: unknown
   /** Set for stored paste-source charts, which have no computed domains. */
   isPasteWithoutComputed?: boolean
-  /** Features /api/compute reported as unsupported for the chart's settings. */
+  /** A stored chart's calculation system ({ preset, system, ayanamsa }), null when unknown. */
+  calculationSystem?: unknown
+  /** Features the app reported as unsupported for the chart's settings. */
   unsupportedFeatures?: Array<Record<string, unknown> & { feature?: unknown }>
 }
 
@@ -91,6 +93,8 @@ export async function resolveChart(
       dashaTree: pick(c, 'dashaTree'),
       yogas: pick(c, 'yogas'),
       birthInput: pick(c, 'birthInput'),
+      calculationSystem: pick(c, 'calculationSystem'),
+      unsupportedFeatures: c.unsupportedFeatures as NormalizedChart['unsupportedFeatures'],
       isPasteWithoutComputed: isPaste,
     }
   }
@@ -236,7 +240,7 @@ export function runningCharaPeriod(charaDasha: unknown, atIso: string): unknown 
   }
 }
 
-export function activeDashaChain(dashaTree: unknown, atIso: string): unknown {
+export function activeDashaChain(dashaTree: unknown, atIso: string): Record<string, unknown> {
   const tree = dashaTree as { mahadashas?: Period[] } | null
   if (!tree || !Array.isArray(tree.mahadashas)) {
     return { error: 'Chart has no usable dasha tree.' }

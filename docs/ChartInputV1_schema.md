@@ -89,7 +89,7 @@ interface ChartMeta {
   /** Gender affects karaka selection in marriage agent (Venus vs Jupiter). */
   gender?: Gender                             // OPTIONAL — defaults to 'male' if absent
 
-  /** Must always be "Vedic (Jyotish) — Lahiri Ayanamsha" for V1. */
+  /** The calculation system, e.g. "Vedic (Jyotish) — Lahiri Ayanamsha". */
   system: string                              // REQUIRED
 
   /** The ascendant sign name. */

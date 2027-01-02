@@ -22,7 +22,7 @@ import {
   type CalculationSettings,
 } from '@/engine/compute/profiles'
 import { calculationErrorResponse } from '@/lib/calculation-errors'
-import { resolveStoredChartSettings } from '@/lib/chart-settings'
+import { CHART_SETTINGS_SELECT, resolveStoredChartSettings } from '@/lib/chart-settings'
 import { assertCalculationSettingsEnabled } from '@/lib/calculation-availability'
 import { prisma } from '@/lib/db'
 import { GocharValidationError } from '@/lib/errors'
@@ -115,8 +115,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
   let natalMoonSignNumber: number
   let natalLagnaSignNumber: number
-  // Existing persisted charts pre-date settings provenance (Task 6), and so
-  // are explicitly treated as legacy Drik/Lahiri records.
   let settings: CalculationSettings = DRIK_LAHIRI_V1.settings
   let astronomy: BoundAstronomy | undefined
 
@@ -128,6 +126,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           moonLongitude: true,
           lagnaLongitude: true,
           userId: true,
+          ...CHART_SETTINGS_SELECT,
         },
       })
 
@@ -135,9 +134,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         return NextResponse.json({ error: 'Chart not found' }, { status: 404 })
       }
 
-      // The saved chart's own settings decide (requirements 5.1). This select
-      // carries no provenance until Task 6 adds the persisted settings column,
-      // so today every saved chart resolves to legacy Drik/Lahiri.
+      // The saved chart's own settings decide (requirements 5.1).
       settings = resolveStoredChartSettings(chart).settings
       assertFeatureSupported(settings, 'gochar_range')
 

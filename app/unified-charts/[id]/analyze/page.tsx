@@ -2,12 +2,15 @@
  * /unified-charts/[id]/analyze — Run AI Analysis page.
  *
  * Query type selector, free-text question field, and run button.
- * Shows source-specific info (compute charts skip Wave 1).
+ * Shows source-specific info (compute charts skip Wave 1). A chart whose
+ * calculation system the pipeline does not support gets the reason instead of
+ * the form.
  */
 
 'use client'
 
 import { useState, useEffect } from 'react'
+import Link from 'next/link'
 import { useRouter, useParams } from 'next/navigation'
 
 const QUERY_TYPES = [
@@ -55,6 +58,7 @@ interface ChartMeta {
   source: 'compute' | 'paste'
   lagna: string
   birthDatetime: string
+  unsupportedFeatures?: { feature: string; error: string }[]
 }
 
 export default function AnalyzePage() {
@@ -156,6 +160,25 @@ export default function AnalyzePage() {
       <main className="min-h-screen p-8">
         <div className="max-w-3xl mx-auto">
           <p className="text-gray-500">Loading chart...</p>
+        </div>
+      </main>
+    )
+  }
+
+  const unavailable = chart.unsupportedFeatures?.find(({ feature }) => feature === 'ai_analysis')
+  if (unavailable) {
+    return (
+      <main className="min-h-screen p-8">
+        <div className="max-w-3xl mx-auto">
+          <h1 className="text-3xl font-bold">Run AI Analysis</h1>
+          <p className="mt-2 text-lg text-gray-400">{chart.name}</p>
+          <div role="status" className="mt-6 rounded-lg border border-amber-800 bg-amber-900/20 p-4 text-sm text-amber-300">
+            <p>{unavailable.error}</p>
+            <p className="mt-2">To run it for this person, save their chart in Drik + Lahiri as well.</p>
+          </div>
+          <Link href={`/unified-charts/${chartId}`} className="mt-4 inline-block text-sm text-indigo-400 hover:underline">
+            Back to the chart
+          </Link>
         </div>
       </main>
     )

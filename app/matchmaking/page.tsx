@@ -17,6 +17,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { TOTAL_KOOTA_MAXIMA } from '@/engine/compute/matchmakingTables'
+import { pickerSystemSuffix, type ChartSystemLabels } from '@/lib/calculation-system'
 
 // ─── Types ──────────────────────────────────────────────────────────
 
@@ -26,6 +27,7 @@ interface ChartOption {
   source: 'compute' | 'paste'
   lagna: string
   gender: string | null
+  calculationSystem?: ChartSystemLabels
 }
 
 interface MatchSummary {
@@ -184,6 +186,7 @@ function NewMatchForm({
               <option key={c.id} value={c.id}>
                 {c.name}
                 {c.gender ? ` (${c.gender})` : ''}
+                {pickerSystemSuffix(c, charts)}
               </option>
             ))}
           </select>
@@ -201,6 +204,7 @@ function NewMatchForm({
               <option key={c.id} value={c.id}>
                 {c.name}
                 {c.gender ? ` (${c.gender})` : ''}
+                {pickerSystemSuffix(c, charts)}
               </option>
             ))}
           </select>

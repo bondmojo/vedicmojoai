@@ -428,7 +428,7 @@ engine/
     └── wave4.ts           # sequential: 4X → 4A → 4B → 4C
 ```
 
-**Calculation settings (SSS Tasks 3.0–5, 2026-11-23).** A chart's calculation
+**Calculation settings (SSS Tasks 3.0–6).** A chart's calculation
 is a settings record of independent axes; presets (`drik_lahiri_v1`,
 `surya_siddhanta_makaranda_v1`) are named records on an explicit supported list.
 `computeFullChart` resolves the settings and binds the planetary model to the
@@ -436,12 +436,15 @@ birth place once; transits, Gochar and the Vimshottari year search use the same
 binding. Routes call `assertFeatureSupported(settings, feature)` before
 computing: unsupported → HTTP 422 (`lib/calculation-errors.ts`) with
 `PROFILE_TEMPORAL_CONVENTION_UNRESOLVED` (Chara Dasha, Varshaphal) or
-`PROFILE_FEATURE_UNSUPPORTED` (Gochar range, timeline, Duration Analysis for
-SSS). `POST /api/compute` returns such a sub-feature as `null` plus an
-`unsupportedFeatures` entry (it also lists `varshaphal` and `gochar_range` when
-unsupported, so the chart page can say so up front); MCP tools turn either into a structured
-`unsupported` result. Saved charts resolve settings via `lib/chart-settings.ts`
-(legacy rows → Drik). See `docs/computation_sss_makaranda.md`.
+`PROFILE_FEATURE_UNSUPPORTED` (Gochar range, timeline, Duration Analysis, AI
+Analysis for SSS). `POST /api/compute` returns such a sub-feature as `null` plus an
+`unsupportedFeatures` entry (it also lists `varshaphal`, `gochar_range` and
+`ai_analysis` when unsupported, so the chart page can say so up front); MCP tools turn either into a structured
+`unsupported` result. Saved charts store their settings and resolve them via
+`lib/chart-settings.ts` (rows without them → Drik); the list and detail routes
+return them as `calculationSystem`. An in-place edit in another system answers
+422 `CALCULATION_SYSTEM_CHANGED`, and matchmaking a mixed pair 422
+`CALCULATION_SYSTEM_MISMATCH`. See `docs/computation_sss_makaranda.md`.
 
 **Nakshatra boundaries (`compute/nakshatras.ts`):** the exported
 `locateInNakshatra()` is the engine's only nakshatra arithmetic.
@@ -764,9 +767,11 @@ Net-new — the repo had zero auth infrastructure before this. **Auth.js
     screen. It sends the matching preset as `calculationProfile`, re-reads the
     default on window focus, and recomputes a loaded saved chart in its own
     stored system (changing it starts a separate, unsaved chart).
-  - A system whose charts cannot be saved yet (SSS until spec Task 6) is
-    view-only: Save Chart and Run AI Analysis are disabled with a note. They are
-    also disabled while the form differs from the chart on screen.
+  - Charts are saved in the system on screen. Run AI Analysis is disabled, with
+    the reason, when that system does not support it (SSS). Both are disabled
+    while the form differs from the chart on screen.
+  - `/account` names the features the chosen system does not support yet, from
+    the bound model's capabilities (`options.combinations[].unavailableFeatures`).
   - Varshaphal, Copy for AI and Gochar on that page use the birth data and
     system of the computed chart, not the live form. Views listed in the
     compute response's `unsupportedFeatures` are marked or hidden.
@@ -1285,8 +1290,9 @@ The picker is an input-resolution boundary, not an engine change. `/api/compute`
 unified-chart save path is used, `POST /api/unified-charts/from-compute` optionally
 validates place display metadata and `mapComputedToUnified()` stores it as
 `UnifiedChart.birthInput.place`; the mapper passes no place field into
-`engine/compute`'s `BirthInput`. The chart hash remains strictly based on source,
-date/time, timezone, coordinates, and sunrise mode, so selecting a place and manually
+`engine/compute`'s `BirthInput`. The place is never part of the chart hash (source,
+date/time, timezone, coordinates and sunrise mode, plus the calculation settings for
+systems other than Drik), so selecting a place and manually
 entering identical coordinates deduplicate identically. Previously saved charts without
 place metadata stay coordinate-only, and paste-sourced charts are unchanged.
 

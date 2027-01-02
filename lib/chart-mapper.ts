@@ -13,6 +13,13 @@ import { Prisma } from '@prisma/client'
 import type { ComputedChart, BirthInput, DivisionalChart as ComputeDivisionalChart } from '@/engine/compute/types'
 import { birthInputToUtcDate, normalizeBirthTime } from '@/engine/compute/time'
 import { computeNakshatraForLongitude } from '@/engine/compute/nakshatras'
+import {
+  describeCalculationSettings,
+  hasLegacyPersistedIdentity,
+  type CalculationSettings,
+} from '@/engine/compute/profiles'
+import { canonicalJson } from '@/lib/canonical-json'
+import { calculationColumns } from '@/lib/chart-settings'
 import type { ChartInputV1, DashaTree, MahaDasha, AntarDasha, PratyanDasha, Gender } from '@/lib/types'
 
 // ─── Types ──────────────────────────────────────────────────────────
@@ -20,6 +27,8 @@ import type { ChartInputV1, DashaTree, MahaDasha, AntarDasha, PratyanDasha, Gend
 /** Serialized dasha tree with ISO string dates (for JSON storage). */
 export interface SerializedDashaTree {
   balance_years: number
+  /** Calendar-mapped trees only; see `DashaTree.fractionalDashaStatus`. */
+  fractionalDashaStatus?: DashaTree['fractionalDashaStatus']
   mahadashas: SerializedMahaDasha[]
 }
 
@@ -102,16 +111,9 @@ export function mapComputedToUnified(
   // Build birth datetime from input
   const birthDatetime = buildBirthDatetime(normalizedInput)
 
-  // Compute hash from birth input for deduplication
-  const chartHash = computeChartHash({
-    source: 'compute',
-    date: normalizedInput.date,
-    time: normalizedInput.time,
-    timezone: normalizedInput.timezone,
-    latitude: normalizedInput.latitude,
-    longitude: normalizedInput.longitude,
-    sunriseMode: normalizedInput.sunriseMode ?? 'precise',
-  })
+  // Identity for deduplication: the birth input, plus the calculation settings
+  // for every system other than legacy Drik.
+  const chartHash = computedChartHash(normalizedInput, chart.calculationSettings)
 
   return {
     name,
@@ -130,6 +132,7 @@ export function mapComputedToUnified(
     birthDatetime,
     sunriseMode: chart.sunriseMode,
     chartHash,
+    ...calculationColumnsForPrisma(chart.calculationSettings),
 
     // Domain JSONB columns
     planets: chart.planets as unknown as Prisma.InputJsonValue,
@@ -261,6 +264,8 @@ export function buildChartInputV1FromUnified(chart: {
    * either source.
    */
   gender?: string | null
+  /** The stored chart's own settings (`resolveStoredChartSettings`). */
+  settings: CalculationSettings
 }): ChartInputV1 | null {
   // For paste-path charts, return stored chartInputV1 directly
   if (chart.source === 'paste' && chart.chartInputV1) {
@@ -372,7 +377,7 @@ export function buildChartInputV1FromUnified(chart: {
         client_name: chart.name,
         birth_datetime: chart.birthDatetime.toISOString(),
         birth_place: birthInput?.place?.label ?? undefined,
-        system: 'Vedic (Jyotish) — Lahiri Ayanamsha',
+        system: chartInputSystemLabel(chart.settings),
         lagna_sign: chart.lagna as any,
         lagna_degree_decimal: lagnaDegreeInSign,
         lagna_nakshatra: lagnaNakEntry?.nakshatra,
@@ -424,6 +429,7 @@ export function buildChartInputV1FromUnified(chart: {
 export function serializeDashaTree(tree: DashaTree): SerializedDashaTree {
   return {
     balance_years: tree.balance_years,
+    ...(tree.fractionalDashaStatus ? { fractionalDashaStatus: tree.fractionalDashaStatus } : {}),
     mahadashas: tree.mahadashas.map((md) => ({
       lord: md.lord,
       start: md.start.toISOString(),
@@ -454,10 +460,59 @@ function buildBirthDatetime(input: BirthInput): Date {
 
 /** Computes a SHA-256 hash for chart deduplication. */
 function computeChartHash(input: Record<string, unknown>): string {
-  return crypto
-    .createHash('sha256')
-    .update(JSON.stringify(input))
-    .digest('hex')
+  return sha256(JSON.stringify(input))
+}
+
+function sha256(text: string): string {
+  return crypto.createHash('sha256').update(text).digest('hex')
+}
+
+/**
+ * A computed chart's identity (requirements 6.2).
+ *
+ * Drik settings keep the exact original payload, key order included, so charts
+ * saved before provenance existed still dedupe against new ones. Any other
+ * settings hash the whole settings record and its component versions, so the
+ * same birth data in two systems is two charts. The preset ID stays out: a
+ * preset and the identical custom settings are the same chart.
+ */
+function computedChartHash(
+  input: BirthInput,
+  { settings, componentVersions }: ComputedChart['calculationSettings'],
+): string {
+  const birth = {
+    date: input.date,
+    time: input.time,
+    timezone: input.timezone,
+    latitude: input.latitude,
+    longitude: input.longitude,
+  }
+  const sunriseMode = input.sunriseMode ?? 'precise'
+  if (hasLegacyPersistedIdentity(settings)) {
+    return computeChartHash({ source: 'compute', ...birth, sunriseMode })
+  }
+  return sha256(canonicalJson({
+    hashSchema: 'compute-v3',
+    birthInput: birth,
+    sunriseMode,
+    settings,
+    componentVersions,
+  }))
+}
+
+function calculationColumnsForPrisma(snapshot: ComputedChart['calculationSettings']) {
+  const columns = calculationColumns(snapshot)
+  return {
+    ...columns,
+    calculationSettings: columns.calculationSettings as unknown as Prisma.InputJsonValue,
+  }
+}
+
+/** `ChartInputV1.meta.system`. The Drik text is unchanged: it is part of the legacy Chart hash. */
+function chartInputSystemLabel(settings: CalculationSettings): string {
+  if (hasLegacyPersistedIdentity(settings)) return 'Vedic (Jyotish) — Lahiri Ayanamsha'
+  const labels = describeCalculationSettings(settings)
+  return `Vedic (Jyotish) — ${labels.system}, ${labels.ayanamsa} Ayanamsha`
 }
 
 /** Maps divisional chart shortName/division to the ChartInputV1 key format. */

@@ -142,6 +142,17 @@ describe('DeleteChartButton', () => {
     expect(findAll(tree, (el) => el.type === DeleteChartDialog)).toHaveLength(0)
   })
 
+  it('tells apart two charts of one person in different systems', () => {
+    const systemLabel = 'Sri Surya Siddhanta'
+    const props = { chartId: 'chart-1', chartName: 'Asha', systemLabel, onDeleted }
+    const { tree } = render(() => DeleteChartButton({ ...props, className: '' }), { [OPEN_STATE]: true })
+    expect(buttonNamed(tree, 'Delete').props['aria-label']).toBe('Delete chart Asha (Sri Surya Siddhanta)')
+    expect(find(tree, (el) => el.type === DeleteChartDialog).props.systemLabel).toBe(systemLabel)
+    expect(textOf(render(() => DeleteChartDialog({ ...props, onClose })).tree)).toContain(
+      'Calculation system: Sri Surya Siddhanta',
+    )
+  })
+
   it('opens the confirmation on click without sending a request', () => {
     const { tree, setterCalls } = renderButton()
     buttonNamed(tree, 'Delete').props.onClick()
@@ -303,6 +314,15 @@ describe('chart list — after a delete', () => {
       return { id: chartId, name: chartName }
     })
     expect(targets).toEqual(charts)
+  })
+
+  it('passes the chart’s calculation system to its Delete action', () => {
+    const chart = { ...charts[0], calculationSystem: { system: 'Drik (Swiss Ephemeris)', ayanamsa: 'Lahiri' } }
+    const { tree } = render(() => UnifiedChartsPage(), { [CHARTS_STATE]: [chart], [LOADING_STATE]: false })
+    const card = find(tree, (el) => el.props.chart !== undefined)
+    const ChartCard = card.type as (props: unknown) => ReactNode
+    const action = find(render(() => ChartCard(card.props)).tree, (el) => el.type === DeleteChartButton)
+    expect(action.props.systemLabel).toBe('Drik · Lahiri')
   })
 
   it('announces which chart was deleted', () => {

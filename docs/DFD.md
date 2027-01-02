@@ -89,8 +89,10 @@ Coordinates are the shared compute input:
     ├── computeFullChart()/computeVimshottari() consume only birth coordinates
     ├── mapComputedToUnified(..., place?) writes place only to
     │   D7: UnifiedChart.birthInput.place
-    └── chartHash remains { source, date, time, timezone, latitude, longitude,
-        sunriseMode }; place metadata never changes deduplication.
+    ├── stores the calculation system (settings + component versions) on the row
+    └── chartHash is { source, date, time, timezone, latitude, longitude,
+        sunriseMode } for Drik, plus the settings and component versions for any
+        other system; place metadata never changes deduplication.
 ```
 
 **Submit-time location gate (both forms):** before either form issues its request, the

@@ -415,6 +415,7 @@ const DRIK_CAPABILITIES: ModelCapabilities = Object.freeze({
   varshaphal: true,
   gocharRange: true,
   durationAnalysis: true,
+  aiAnalysis: true,
   sunrisePoints: 'legacy_drik_formulas',
   kundaLagna: true,
   strengthsJhoraVerification: 'unlabelled_legacy',
